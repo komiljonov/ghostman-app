@@ -13,16 +13,27 @@ tasks:
       - wails dev
 
   build:
-    desc: "Build a production binary into build/bin/ (server: https://api.ghostman.uz; override: task build SERVER_URL=https://...)"
+    desc: "Build a production binary into build/bin/ (server: https://api.ghostman.uz; override: task build SERVER_URL=https://...; VERSION=x.y.z versions it — else \"dev\", which never updates)"
     vars:
       SERVER_URL: '{{.SERVER_URL | default .PROD_SERVER_URL}}'
+      VERSION: '{{.VERSION | default "dev"}}'
+      UPDATE_URL: '{{.UPDATE_URL | default .PROD_SERVER_URL}}'
     cmds:
-      - wails build -ldflags "-X main.defaultServerURL={{.SERVER_URL}}"
+      - wails build -ldflags "-X main.defaultServerURL={{.SERVER_URL}} -X main.appVersion={{.VERSION}} -X main.updateURL={{.UPDATE_URL}}"
+
+  new_release:
+    desc: "Release VERSION=x.y.z: check (clean, on main, up to date, newer than published, CHANGELOG.md section), then tag v<VERSION> and push it — CI builds and publishes. LOCAL=1 builds + publishes this OS here instead; DRY_RUN=1 only checks."
+    requires:
+      vars: [VERSION]
+    cmds:
+      - go run ./cmd/release tag --version {{.VERSION}}{{if .LOCAL}} --local{{end}}{{if .DRY_RUN}} --dry-run{{end}}
 
   build:linux:
-    desc: "Build the Linux amd64 binary (build/bin/ghostman-linux-amd64) in Docker — works from Windows or Linux; needs Docker"
+    desc: "Build the Linux amd64 binary (build/bin/ghostman-linux-amd64) in Docker — works from Windows or Linux; needs Docker (VERSION=x.y.z like build)"
     vars:
       SERVER_URL: '{{.SERVER_URL | default .PROD_SERVER_URL}}'
+      VERSION: '{{.VERSION | default "dev"}}'
+      UPDATE_URL: '{{.UPDATE_URL | default .PROD_SERVER_URL}}'
     cmds:
       - docker build -t ghostman-linux-build build/linux
       # Linux node_modules and Go caches live in named volumes, so the host's
@@ -38,15 +49,17 @@ tasks:
         ghostman-linux-build
         sh -c 'cd frontend && npm ci --no-audit --no-fund --ignore-scripts && npm run build && cd .. &&
         wails build -s -skipbindings -platform linux/amd64 -tags webkit2_41 -o ghostman-linux-amd64
-        -ldflags "-X main.defaultServerURL={{.SERVER_URL}}"'
+        -ldflags "-X main.defaultServerURL={{.SERVER_URL}} -X main.appVersion={{.VERSION}} -X main.updateURL={{.UPDATE_URL}}"'
 
   build:linux:native:
     desc: "Build the Linux amd64 binary on a Linux host (needs libgtk-3-dev and libwebkit2gtk-4.1-dev)"
     platforms: [linux]
     vars:
       SERVER_URL: '{{.SERVER_URL | default .PROD_SERVER_URL}}'
+      VERSION: '{{.VERSION | default "dev"}}'
+      UPDATE_URL: '{{.UPDATE_URL | default .PROD_SERVER_URL}}'
     cmds:
-      - wails build -platform linux/amd64 -tags webkit2_41 -o ghostman-linux-amd64 -ldflags "-X main.defaultServerURL={{.SERVER_URL}}"
+      - wails build -platform linux/amd64 -tags webkit2_41 -o ghostman-linux-amd64 -ldflags "-X main.defaultServerURL={{.SERVER_URL}} -X main.appVersion={{.VERSION}} -X main.updateURL={{.UPDATE_URL}}"
 
   sqlc:
     desc: Regenerate Go code from internal/store/queries (schema = migrations dir)

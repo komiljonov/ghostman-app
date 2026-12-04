@@ -13,6 +13,8 @@ interface Props {
   importDisabled: boolean; // no project selected (imports land in the current project)
   onSettings: () => void;
   onLogout: () => void;
+  updateVersion?: string; // a pending update ("" / undefined = none)
+  onUpdate: () => void;
 }
 
 function initials(name: string, email: string): string {
@@ -34,7 +36,9 @@ export default function ProfileMenu(props: Props) {
       trigger={
         <span class="avatar">
           {initials(user()?.name ?? "", user()?.email ?? "")}
-          <Show when={props.invitationCount > 0}><span class="avatar-dot" aria-label="Pending invitations" /></Show>
+          <Show when={props.invitationCount > 0 || !!props.updateVersion}>
+            <span class="avatar-dot" aria-label={props.updateVersion ? "Update available" : "Pending invitations"} />
+          </Show>
         </span>
       }
     >
@@ -60,6 +64,11 @@ export default function ProfileMenu(props: Props) {
             <button type="button" role="menuitem" class="menu-item" disabled={props.importDisabled}
               title={props.importDisabled ? "Select a project first" : "Import an OpenAPI / Swagger spec or a Postman collection / environment into this project"}
               onClick={item(props.onImport)}>Import…</button>
+            <Show when={props.updateVersion}>
+              <button type="button" role="menuitem" class="menu-item update-item" onClick={item(props.onUpdate)}>
+                <span class="nav-label">Update available</span><span class="badge">{props.updateVersion}</span>
+              </button>
+            </Show>
             <button type="button" role="menuitem" class="menu-item" onClick={item(props.onSettings)}>Settings</button>
             <div class="menu-divider" />
             <button type="button" role="menuitem" class="menu-item" disabled={props.loggingOut}

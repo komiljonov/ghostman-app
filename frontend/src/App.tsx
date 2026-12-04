@@ -5,6 +5,9 @@ import RegisterScreen from "./components/RegisterScreen";
 import UnreachableScreen from "./components/UnreachableScreen";
 import MainScreen from "./components/MainScreen";
 import SettingsModal from "./components/SettingsModal";
+import UpdatePopup from "./components/UpdatePopup";
+import { initUpdates } from "./updateStore";
+import { openReleaseNotes } from "./releaseNotesLink";
 
 export default function App() {
   const [authView, setAuthView] = createSignal<"login" | "register">("login");
@@ -17,6 +20,7 @@ export default function App() {
   });
 
   onMount(loadAuthState);
+  onMount(() => void initUpdates()); // on every screen, login included
 
   return (
     <>
@@ -40,8 +44,13 @@ export default function App() {
         </Match>
       </Switch>
       <Show when={settingsOpen()}>
-        <SettingsModal onClose={() => setSettingsOpen(false)} />
+        <SettingsModal onClose={() => setSettingsOpen(false)}
+          onReleaseNotes={openReleaseNotes() ? () => {
+            setSettingsOpen(false);
+            openReleaseNotes()!();
+          } : undefined} />
       </Show>
+      <UpdatePopup />
     </>
   );
 }

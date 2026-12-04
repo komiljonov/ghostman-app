@@ -11,7 +11,13 @@ export function AcceptInvitation(arg1:string):Promise<main.AcceptedInvitationRes
 
 export function AddRecentHeaderKey(arg1:string,arg2:string):Promise<Array<string>>;
 
+export function ApplyUpdate():Promise<main.UpdateApplyResult>;
+
 export function CancelRequest(arg1:string):Promise<void>;
+
+export function CancelUpdate():Promise<void>;
+
+export function CheckForUpdates():Promise<main.UpdateCheckResult>;
 
 export function ChooseImportFile():Promise<main.ImportFileResult>;
 
@@ -155,6 +161,8 @@ export function GetTreeState(arg1:string):Promise<Array<string>>;
 
 export function GetUIPrefs():Promise<main.UIPrefs>;
 
+export function GetUpdateInfo():Promise<main.UpdateInfo>;
+
 export function GetWebhook(arg1:string):Promise<main.WebhookResult>;
 
 export function GetWebhookMeta():Promise<main.MetaResult>;
@@ -180,6 +188,8 @@ export function ListMyInvitations():Promise<main.MyInvitationListResult>;
 export function ListProjects(arg1:string):Promise<main.ProjectListResult>;
 
 export function ListProxies(arg1:string):Promise<main.ProxyListResult>;
+
+export function ListReleases():Promise<main.ReleaseListResult>;
 
 export function ListRequestFiles(arg1:string):Promise<main.RequestFileListResult>;
 
@@ -248,6 +258,8 @@ export function ReorderProxies(arg1:string,arg2:Array<string>):Promise<main.Empt
 export function ReorderRequests(arg1:string,arg2:string,arg3:Array<string>):Promise<main.EmptyResult>;
 
 export function ReorderVariables(arg1:string,arg2:Array<string>):Promise<main.EmptyResult>;
+
+export function RestartToUpdate():Promise<void>;
 
 export function RestoreHistoryEntry(arg1:number,arg2:string):Promise<main.RequestSummaryResult>;
 
@@ -333,6 +345,8 @@ export function SetTunnelPaused(arg1:string,arg2:boolean):Promise<main.EmptyResu
 
 export function SetTunnelTarget(arg1:string,arg2:string,arg3:boolean,arg4:boolean):Promise<main.EmptyResult>;
 
+export function SetUpdateAutoCheck(arg1:boolean):Promise<main.EmptyResult>;
+
 export function SetVariableKey(arg1:string,arg2:string,arg3:string):Promise<main.EmptyResult>;
 
 export function SetVariableType(arg1:string,arg2:string,arg3:string):Promise<main.EmptyResult>;
@@ -342,6 +356,8 @@ export function SetVariableValue(arg1:string,arg2:string,arg3:string):Promise<ma
 export function SetWebhookMode(arg1:string,arg2:string):Promise<main.WebhookResult>;
 
 export function SetWebhookOrder(arg1:string,arg2:Array<string>):Promise<main.EmptyResult>;
+
+export function SkipUpdateVersion(arg1:string):Promise<main.EmptyResult>;
 
 export function SwitchAuthType(arg1:string,arg2:api.Auth,arg3:string):Promise<main.AuthSwitchResult>;
 

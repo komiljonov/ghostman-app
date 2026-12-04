@@ -3,6 +3,7 @@ import { GetSettings, SetServerURL } from "../../wailsjs/go/main/App";
 import { authState, setAuthState } from "../authStore";
 import FormError from "./FormError";
 import HistorySettings from "./HistorySettings";
+import AboutSection from "./AboutSection";
 import { setThemePref, themePref } from "../themeStore";
 import { asPref } from "../theme";
 import { redirectDefault, setRedirectDefault } from "../redirectDefault";
@@ -11,6 +12,7 @@ import { globalChoice } from "../proxySettings";
 
 interface Props {
   onClose: () => void;
+  onReleaseNotes?: () => void;
 }
 
 export default function SettingsModal(props: Props) {
@@ -115,6 +117,7 @@ export default function SettingsModal(props: Props) {
             }} />
         </label>
         <FormError message={error()} />
+        <AboutSection onReleaseNotes={props.onReleaseNotes} />
         <Show when={confirming()}>
           <p class="warning" role="alert">
             Changing the server will log you out. Continue?
