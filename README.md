@@ -250,6 +250,9 @@ so a failed run leaves the server as it was. Typical reasons:
   by hand; `task new_release` checks it). Delete the tag, add the section, release again.
 - `X is yanked — it takes no new assets` — publish a new version.
 - `the server refused the release (401)` — `GHOSTMAN_RELEASE_TOKEN` does not match the server.
+- `the release upload got 502 from something other than the Ghostman server (…)` — the reverse proxy
+  did not hand the upload to the Ghostman server: `/api/v1/admin/releases` must be proxied to it, with
+  `client_max_body_size 300m;` and `proxy_request_buffering off;` (server README).
 - `GHOSTMAN_SIGNING_KEY …` — the secret is missing or not a key.
 - No build succeeded — nothing to publish; see the build jobs.
 
