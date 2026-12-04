@@ -240,3 +240,73 @@ func TestTagDryRunChangesNothing(t *testing.T) {
 		t.Fatal(u)
 	}
 }
+
+// CI run end to end through run(): the job summary per outcome.
+func TestCISummary(t *testing.T) {
+	f := &fakeReleases{releases: map[string]map[string]bool{}, notes: map[string]string{}}
+	srv := f.server(t)
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	t.Setenv("GHOSTMAN_SIGNING_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("GHOSTMAN_RELEASE_TOKEN", "tok")
+	t.Setenv("GITHUB_ACTIONS", "true")
+	dir := t.TempDir()
+	cl := filepath.Join(dir, "CHANGELOG.md")
+	_ = os.WriteFile(cl, []byte(changelog), 0o600)
+	assets := filepath.Join(dir, "dist")
+	_ = os.Mkdir(assets, 0o700)
+	_ = os.WriteFile(filepath.Join(assets, "ghostman-windows-amd64.exe"), []byte("win"), 0o600)
+	ci := func(version string) (string, string, error) {
+		sum := filepath.Join(t.TempDir(), "summary.md")
+		var out bytes.Buffer
+		err := run([]string{"--ci", "--version", version, "--assets-dir", assets, "--server", srv.URL, "--changelog", cl,
+			"--expect", "windows/amd64,linux/amd64", "--summary", sum}, &out)
+		b, _ := os.ReadFile(sum)
+		return string(b), out.String(), err
+	}
+
+	// Linux failed to build: Windows is published, Linux reported as not built.
+	sum, out, err := ci("1.4.0")
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	for _, want := range []string{"### Ghostman 1.4.0", "| windows/amd64 | ✅ published |", "| linux/amd64 | ❌ not built", "New version"} {
+		if !strings.Contains(sum, want) {
+			t.Fatalf("summary lacks %q:\n%s", want, sum)
+		}
+	}
+	if !strings.Contains(out, "::warning title=linux/amd64 not built::") {
+		t.Fatalf("no CI warning annotation:\n%s", out)
+	}
+
+	// Re-run after the fix: Linux added, Windows untouched.
+	_ = os.WriteFile(filepath.Join(assets, "ghostman-linux-amd64"), []byte("lin"), 0o600)
+	sum, _, err = ci("1.4.0")
+	if err != nil || !strings.Contains(sum, "| linux/amd64 | ✅ published |") || !strings.Contains(sum, "| windows/amd64 | ⏭️ already published") ||
+		!strings.Contains(sum, "Platforms added") || f.posts[1] != "1.4.0:linux_amd64" {
+		t.Fatalf("re-run: %v posts %v\n%s", err, f.posts, sum)
+	}
+
+	// No changelog section: the clear message, nothing uploaded.
+	sum, _, err = ci("1.5.0")
+	if err == nil || !strings.Contains(err.Error(), "CHANGELOG.md has no section for 1.5.0") || len(f.posts) != 2 {
+		t.Fatalf("no section: %v posts %v", err, f.posts)
+	}
+	if !strings.Contains(sum, "**Failed:** CHANGELOG.md has no section for 1.5.0") || !strings.Contains(sum, "Nothing was published.") {
+		t.Fatalf("failure summary:\n%s", sum)
+	}
+}
+
+func TestParseExpect(t *testing.T) {
+	got, err := ParseExpect(" windows/amd64, linux/amd64 ,darwin/universal")
+	if err != nil || strings.Join(got, ",") != "windows_amd64,linux_amd64,darwin_universal" {
+		t.Fatalf("%v %v", got, err)
+	}
+	for _, bad := range []string{"windows", "plan9/amd64", "linux/386"} {
+		if _, err := ParseExpect(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if m := Missing([]string{"windows_amd64", "linux_amd64"}, []Asset{{OS: "linux", Arch: "amd64"}}); strings.Join(m, ",") != "windows_amd64" {
+		t.Fatal(m)
+	}
+}

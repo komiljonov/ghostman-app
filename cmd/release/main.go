@@ -42,7 +42,9 @@ type options struct {
 	ci, local, dryRun  bool
 	version, assetsDir string
 	server, changelog  string
-	apiServer, keyB64  string // local builds: the app's default API server; a test-only release key override
+	apiServer, keyB64  string   // local builds: the app's default API server; a test-only release key override
+	summary            string   // CI: append a markdown outcome here (the job summary)
+	expect             []string // CI: platforms that were meant to be built (os_arch)
 }
 
 func parse(args []string) (string, options, error) {
@@ -61,7 +63,14 @@ func parse(args []string) (string, options, error) {
 	fs.StringVar(&o.changelog, "changelog", "CHANGELOG.md", "the changelog")
 	fs.StringVar(&o.apiServer, "api-server", defaultUpdateURL, "local builds: the app's default API server")
 	fs.StringVar(&o.keyB64, "test-release-key", "", "local builds, TESTS ONLY: a throwaway release public key compiled in instead of the real one")
+	summary := fs.String("summary", "", "CI: append the outcome as markdown to this file (e.g. $GITHUB_STEP_SUMMARY)")
+	expect := fs.String("expect", "", "CI: platforms that were meant to be built, e.g. windows/amd64,linux/amd64 (a missing one is reported)")
 	if err := fs.Parse(args); err != nil {
+		return "", o, err
+	}
+	o.summary = *summary
+	var err error
+	if o.expect, err = ParseExpect(*expect); err != nil {
 		return "", o, err
 	}
 	o.version = strings.TrimPrefix(strings.TrimSpace(o.version), "v")
@@ -101,7 +110,16 @@ func run(args []string, out io.Writer) error {
 }
 
 // publish: CI (assets given) or local (build this OS first).
-func publish(ctx context.Context, s Server, o options, out io.Writer) error {
+func publish(ctx context.Context, s Server, o options, out io.Writer) (err error) {
+	var assets []Asset
+	var res PublishResult
+	if o.summary != "" {
+		defer func() {
+			if werr := appendFile(o.summary, Summary(o.version, o.expect, assets, res, err)); werr != nil {
+				fmt.Fprintln(out, "could not write the summary:", werr)
+			}
+		}()
+	}
 	changelog, err := os.ReadFile(o.changelog)
 	if err != nil {
 		return fmt.Errorf("could not read %s: %w", o.changelog, err)
@@ -122,16 +140,34 @@ func publish(ctx context.Context, s Server, o options, out io.Writer) error {
 			return err
 		}
 	}
-	assets, err := DiscoverAssets(dir)
-	if err != nil {
+	if assets, err = DiscoverAssets(dir); err != nil {
 		return err
 	}
-	res, err := PublishAll(ctx, s, o.version, string(changelog), assets, key)
-	if err != nil {
+	for _, k := range Missing(o.expect, assets) {
+		goos, arch, _ := strings.Cut(k, "_")
+		p := goos + "/" + arch
+		fmt.Fprintf(out, "Not built: %s (no %s in %s) — publishing the rest.\n", p, AssetFileName(goos, arch), dir)
+		if os.Getenv("GITHUB_ACTIONS") == "true" {
+			fmt.Fprintf(out, "::warning title=%s not built::%s %s was not published — its build failed. Fix it, then re-run the release workflow (workflow_dispatch) with version %s.\n", p, o.version, p, o.version)
+		}
+	}
+	if res, err = PublishAll(ctx, s, o.version, string(changelog), assets, key); err != nil {
 		return err
 	}
 	report(out, o.version, res)
 	return nil
+}
+
+func appendFile(path, text string) error {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 func report(out io.Writer, version string, res PublishResult) {
