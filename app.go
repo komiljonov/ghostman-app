@@ -14,6 +14,7 @@ import (
 	"ghostman/internal/api"
 	"ghostman/internal/engine"
 	"ghostman/internal/envs"
+	"ghostman/internal/mcp"
 	"ghostman/internal/session"
 	"ghostman/internal/store"
 	"ghostman/internal/updater"
@@ -48,6 +49,7 @@ type App struct {
 	examples   exampleCache   // the examples opened in Examples sub-tabs (examples.go)
 	tunnels    *tunnelRuntime // live tunnels (tunnels.go)
 	updates    *updateRuntime // in-app updates (updates.go)
+	agent      *mcp.Runtime   // agent access: the local MCP server (agent_access.go)
 
 	appVersion string // main.appVersion ("dev" for unversioned builds)
 	updateURL  string // main.updateURL: where releases come from
@@ -113,6 +115,8 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 
+	a.startAgentAccess(ctx) // listens at once when enabled; tools answer "not signed in" until then
+
 	// Check the session in the background so the window appears immediately;
 	// GetAuthState waits for it.
 	go func() {
@@ -138,6 +142,7 @@ func (a *App) init(ctx context.Context) error {
 	a.envs = envs.New(a.store)
 	a.initTunnels()
 	a.initUpdates()
+	a.initAgentAccess()
 
 	a.session, err = session.NewManager(a.store, func(baseURL string) session.Client {
 		c := api.New(baseURL)
@@ -150,6 +155,7 @@ func (a *App) init(ctx context.Context) error {
 }
 
 func (a *App) shutdown(context.Context) {
+	a.stopAgentAccess()
 	a.stopTunnels()
 	a.stopUpdateChecks()
 	if a.store == nil {

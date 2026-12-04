@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -173,29 +174,50 @@ func engineAuth(a *api.Auth) *engine.Auth {
 // running for the same request is cancelled first. Every send is recorded in local
 // history (history.go); logs keep the unresolved template URL only.
 func (a *App) SendRequest(projectID, requestID string, draft api.RequestDraft, opts SendOptions) SendResult {
+	return a.send(projectID, requestID, draft, opts, sendControl{})
+}
+
+// sendControl is what differs between the UI's Send and an agent's
+// (agent_tools.go): the history source, an explicit environment, and whether
+// the send belongs to a tab (held response, masked hop URLs, cancel-by-tab).
+type sendControl struct {
+	source string // "" / SourceUser | SourceAgent
+	envID  string // "" = the project's active environment
+}
+
+func (c sendControl) agent() bool { return c.source == SourceAgent }
+
+// send is the ONE send path (the UI's Send and the agent's send_request).
+func (a *App) send(projectID, requestID string, draft api.RequestDraft, opts SendOptions, ctl sendControl) SendResult {
 	console := &scripting.Console{Entries: []scripting.Entry{}}
 	if !a.session.IsLoggedIn() {
 		return SendResult{Error: problemNotLoggedIn, Unresolved: []string{}, Console: console}
 	}
-	rv, p := a.sendVars(projectID)
+	rv, p := a.sendVarsFor(projectID, ctl.envID)
 	if p != nil {
 		return SendResult{Error: p, Unresolved: []string{}, Console: console}
 	}
 
+	// A tab's send replaces the tab's previous one; an agent send has its own slot
+	// (it never cancels, or is cancelled by, the UI's send of the same request).
+	key := requestID
+	if ctl.agent() {
+		key = "agent:" + requestID + ":" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	mine := &inflight{cancel: cancel}
 	a.sendsMu.Lock()
-	if prev, ok := a.sends[requestID]; ok {
+	if prev, ok := a.sends[key]; ok {
 		prev.cancel()
 	}
-	a.sends[requestID] = mine
+	a.sends[key] = mine
 	a.sendsMu.Unlock()
 	defer func() {
 		cancel()
 		a.sendsMu.Lock()
 		// Only remove our own entry: a newer send may have replaced it.
-		if a.sends[requestID] == mine {
-			delete(a.sends, requestID)
+		if a.sends[key] == mine {
+			delete(a.sends, key)
 		}
 		a.sendsMu.Unlock()
 	}()
@@ -258,7 +280,7 @@ func (a *App) SendRequest(projectID, requestID string, draft api.RequestDraft, o
 			a.recordHistory(historyRecord{
 				projectID: projectID, requestID: requestID, requestName: opts.RequestName,
 				envID: rv.envID, envName: rv.env, draft: draft, template: template, resolved: sent,
-				auth: opts.Auth, authSource: opts.AuthSource, err: err, start: start, console: console,
+				auth: opts.Auth, authSource: opts.AuthSource, err: err, start: start, console: console, source: ctl.source,
 			})
 			return SendResult{Error: &session.Problem{Kind: KindRequest, Message: err.Error()}, Unresolved: []string{},
 				Environment: rv.env, Hops: []engine.Hop{}, Console: console}
@@ -279,7 +301,7 @@ func (a *App) SendRequest(projectID, requestID string, draft api.RequestDraft, o
 		a.recordHistory(historyRecord{
 			projectID: projectID, requestID: requestID, requestName: opts.RequestName,
 			envID: rv.envID, envName: rv.env, draft: draft, template: template, resolved: spec,
-			auth: opts.Auth, authSource: opts.AuthSource, err: err, start: start, console: console,
+			auth: opts.Auth, authSource: opts.AuthSource, err: err, start: start, console: console, source: ctl.source,
 		})
 		return SendResult{Error: &session.Problem{Kind: KindRequest, Message: err.Error()}, Unresolved: unresolved,
 			Environment: rv.env, Hops: []engine.Hop{}, Console: console, ProxyWarning: proxyWarning}
@@ -309,8 +331,17 @@ func (a *App) SendRequest(projectID, requestID string, draft api.RequestDraft, o
 		projectID: projectID, requestID: requestID, requestName: opts.RequestName,
 		envID: rv.envID, envName: rv.env, draft: draft, template: template, resolved: spec,
 		auth: opts.Auth, authSource: opts.AuthSource,
-		resp: resp, err: err, start: start, console: console,
+		resp: resp, err: err, start: start, console: console, source: ctl.source,
 	})
+	if ctl.agent() {
+		// Returned to the agent as is: no tab holds it, hop URLs are not masked.
+		if err != nil {
+			return SendResult{Error: &session.Problem{Kind: KindRequest, Message: err.Error()}, Unresolved: unresolved, Environment: rv.env,
+				Hops: nonNilHops(engine.HopsOf(err)), Console: console, ProxyWarning: proxyWarning}
+		}
+		resp.Hops = nonNilHops(resp.Hops)
+		return SendResult{Data: resp, Unresolved: unresolved, Environment: rv.env, Hops: resp.Hops, Console: console, ProxyWarning: proxyWarning}
+	}
 	// The tab's active response (full body, Go-side) — unless a newer send of the
 	// same request has taken over meanwhile.
 	a.sendsMu.Lock()
@@ -348,8 +379,14 @@ type sendVarsResult struct {
 // sendVars reads the variables fresh from the server (online-only) for a send or
 // a code snippet (codegen.go): the same map either way.
 func (a *App) sendVars(projectID string) (sendVarsResult, *session.Problem) {
+	return a.sendVarsFor(projectID, "")
+}
+
+// sendVarsFor is sendVars with an explicit environment ("" = the active one;
+// an agent's send_request may name another without switching the app's).
+func (a *App) sendVarsFor(projectID, envID string) (sendVarsResult, *session.Problem) {
 	rv, p := call(a, func(ctx context.Context, c *api.APIClient) (sendVarsResult, error) {
-		m, ec, err := a.envs.VarMap(ctx, c, projectID)
+		m, ec, err := a.envs.VarMapFor(ctx, c, projectID, envID)
 		var secrets []string
 		for _, v := range ec.Variables {
 			if v.Type == api.VarSecret && v.HasValue && v.Value != "" {

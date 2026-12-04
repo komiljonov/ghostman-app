@@ -43,6 +43,7 @@ type History struct {
 	ConsoleJson            sql.NullString `json:"consoleJson"`
 	ProxyLabel             sql.NullString `json:"proxyLabel"`
 	ReqPathParamsJson      sql.NullString `json:"reqPathParamsJson"`
+	Source                 string         `json:"source"`
 }
 
 type ProxyPassword struct {

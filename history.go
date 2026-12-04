@@ -39,7 +39,14 @@ type historyRecord struct {
 	err                               error
 	start                             time.Time
 	console                           *scripting.Console // script output; nil / empty = none
+	source                            string             // "user" (default) | "agent" (the MCP tools)
 }
+
+// History sources: who made the send.
+const (
+	SourceUser  = "user"
+	SourceAgent = "agent"
+)
 
 func jsonText(v any) sql.NullString {
 	b, err := json.Marshal(v)
@@ -86,6 +93,7 @@ func (a *App) recordHistory(r historyRecord) {
 		UrlResolved: nullText(engine.SentURL(r.resolved)),
 		EnvID:       nullText(r.envID),
 		EnvName:     nullText(r.envName),
+		Source:      historySource(r.source),
 
 		ReqHeadersJson: jsonText(nonNilKV(r.draft.Headers)),
 		ReqParamsJson:  jsonText(nonNilKV(r.draft.QueryParams)),
@@ -179,6 +187,14 @@ type HistorySummary struct {
 	Error         string `json:"error"`
 	RespBodySize  int64  `json:"resp_body_size"`
 	RespTruncated bool   `json:"resp_truncated"`
+	Source        string `json:"source"` // "user" | "agent"
+}
+
+func historySource(s string) string {
+	if s == SourceAgent {
+		return SourceAgent
+	}
+	return SourceUser
 }
 
 type HistoryPage struct {
@@ -238,7 +254,7 @@ func (a *App) ListHistory(f HistoryFilter) HistoryPageResult {
 			ID: r.ID, CreatedAt: r.CreatedAt, ProjectID: r.ProjectID.String, RequestID: r.RequestID.String,
 			RequestName: r.RequestName.String, Method: r.Method, URLTemplate: r.UrlTemplate, URLResolved: r.UrlResolved.String,
 			EnvName: r.EnvName.String, Status: r.Status, DurationMs: r.DurationMs, Error: r.Error.String,
-			RespBodySize: r.RespBodySize, RespTruncated: r.RespTruncated != 0,
+			RespBodySize: r.RespBodySize, RespTruncated: r.RespTruncated != 0, Source: historySource(r.Source),
 		})
 	}
 	return HistoryPageResult{Data: page}
@@ -345,7 +361,7 @@ func (a *App) GetHistoryEntry(id int64) HistoryEntryResult {
 			ID: h.ID, CreatedAt: h.CreatedAt, ProjectID: h.ProjectID.String, RequestID: h.RequestID.String,
 			RequestName: h.RequestName.String, Method: h.Method, URLTemplate: h.UrlTemplate, URLResolved: h.UrlResolved.String,
 			EnvName: h.EnvName.String, Status: h.Status, DurationMs: h.DurationMs, Error: h.Error.String,
-			RespBodySize: h.RespBodySize, RespTruncated: h.RespTruncated != 0,
+			RespBodySize: h.RespBodySize, RespTruncated: h.RespTruncated != 0, Source: historySource(h.Source),
 		},
 		EnvID: h.EnvID.String,
 		Template: HistoryRequestForm{

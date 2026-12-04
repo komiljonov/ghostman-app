@@ -9,6 +9,7 @@ import { handleProblem } from "../authStore";
 import {
   canOpenOriginal, canSaveAsExample, defaultFilter, FilterState, formatBytes, requestFilter, filterToQuery, formatDuration, groupByDay, METHODS, nextCursor,
   restoreAndOpen, rowLabel, STATUS_CLASSES, StatusClass, statusChip, timeOfDay,
+  agentTag, AGENT_TAG_TITLE,
 } from "../historyModel";
 import { consumeHistoryFocus, historyChanged, historyFocus, historyTick } from "../historyStore";
 import { requestTreeReload } from "../treeStore";
@@ -259,6 +260,7 @@ export default function HistoryView(props: Props) {
                             <span class="history-row-time">{timeOfDay(s.created_at)}</span>
                             <span>{formatDuration(s.duration_ms)}</span>
                             <Show when={s.env_name}><span class="env-chip">{s.env_name}</span></Show>
+                            <Show when={agentTag(s.source)}>{(t) => <span class="agent-tag" title={AGENT_TAG_TITLE}>{t()}</span>}</Show>
                           </span>
                         </span>
                         <span class={`history-status st-${chip.cls}`} title={s.error || undefined}>{chip.text}</span>

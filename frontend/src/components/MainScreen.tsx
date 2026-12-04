@@ -16,6 +16,11 @@ import ProjectSwitcher from "./ProjectSwitcher";
 import ProfileMenu from "./ProfileMenu";
 import ProjectSidebar from "./ProjectSidebar";
 import Icon from "./Icon";
+import { AgentChange, closedNotice, planAgentChange } from "../agentChanges";
+import { agentAccess } from "../agentStore";
+import { indicatorTitle } from "../agentAccess";
+import { flashNotice } from "../noticeStore";
+import { historyChanged } from "../historyStore";
 import ProjectTree from "./ProjectTree";
 import { MigrateLegacyRequestSettings } from "../../wailsjs/go/main/App";
 import { redirectDefault } from "../redirectDefault";
@@ -51,7 +56,8 @@ import AppNotice from "./AppNotice";
 import { DEFAULT_BODY_CHOICE, DEFAULT_HISTORY_CHOICE } from "../viewChoice";
 
 interface Props {
-  onOpenSettings: () => void;
+  // "agent": open Settings at Agent access (the top-bar indicator).
+  onOpenSettings: (section?: "agent") => void;
 }
 
 // "editor" shows the open tabs — requests and environments — or the empty state.
@@ -292,6 +298,23 @@ export default function MainScreen(props: Props) {
   };
   const selectProject = async (id: string) => apply(await SelectProject(id));
 
+  // An agent changed something through the MCP server (agent_access.go): the
+  // same re-fetch as after our own edits; open request tabs reload (or keep
+  // unsaved edits behind a notice); tabs of deleted items close with a notice.
+  onMount(() => {
+    const off = EventsOn("agent:changed", (change: AgentChange) => {
+      const t = tabs();
+      const plan = planAgentChange(change, t?.openTabsForAgent() ?? []);
+      if (plan.history) historyChanged();
+      for (const id of plan.reload) void t?.reloadFromServer(id);
+      for (const id of plan.keepDraft) t?.markServerChanged(id);
+      const notice = closedNotice(plan.closed);
+      if (notice) flashNotice(notice);
+      if (plan.refetch) void refresh();
+    });
+    onCleanup(off);
+  });
+
   // Coming back to the window is the natural "refresh" moment for an online-only client.
   const onFocus = () => void refresh();
   onMount(() => {
@@ -344,6 +367,12 @@ export default function MainScreen(props: Props) {
             onClick={() => void refresh()}>↻</button>
         </div>
         <div class="topbar-right">
+        <Show when={agentAccess()?.running}>
+          <button type="button" class="agent-indicator" title={indicatorTitle(agentAccess()!.port)}
+            aria-label="Agent access is on — open its settings" onClick={() => props.onOpenSettings("agent")}>
+            <span class="agent-indicator-dot" />MCP
+          </button>
+        </Show>
         <EnvSwitcher disabled={!projectId()} onEdit={openEnvTab} onManage={openEnvList} />
         <ProfileMenu
           invitationCount={invitations()?.length ?? 0}
@@ -357,7 +386,7 @@ export default function MainScreen(props: Props) {
           historyDisabled={!projectId()}
           onImport={() => setImporting(true)}
           importDisabled={!projectId()}
-          onSettings={props.onOpenSettings}
+          onSettings={() => props.onOpenSettings()}
           updateVersion={updateAvailable()?.version}
           onUpdate={showUpdatePopup}
           onLogout={logout}

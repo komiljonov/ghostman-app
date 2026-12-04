@@ -4,6 +4,7 @@ import { authState, setAuthState } from "../authStore";
 import FormError from "./FormError";
 import HistorySettings from "./HistorySettings";
 import AboutSection from "./AboutSection";
+import AgentAccessSection from "./AgentAccessSection";
 import { setThemePref, themePref } from "../themeStore";
 import { asPref } from "../theme";
 import { redirectDefault, setRedirectDefault } from "../redirectDefault";
@@ -15,6 +16,8 @@ import { parseSeconds, TIMEOUT_MAX_SECONDS, TIMEOUT_MIN_SECONDS } from "../timeo
 interface Props {
   onClose: () => void;
   onReleaseNotes?: () => void;
+  // "agent": opened from the top-bar indicator — that section scrolls into view.
+  section?: "agent";
 }
 
 export default function SettingsModal(props: Props) {
@@ -138,9 +141,10 @@ export default function SettingsModal(props: Props) {
         </p>
         <FormError message={proxyError()} />
         <HistorySettings />
+        <AgentAccessSection focus={props.section === "agent"} />
         <label class="field">
           <span>Server URL</span>
-          <input type="text" spellcheck={false} autofocus value={url()} disabled={confirming()}
+          <input type="text" spellcheck={false} autofocus={props.section !== "agent"} value={url()} disabled={confirming()}
             onInput={(e) => {
               setUrl(e.currentTarget.value);
               setError(undefined);

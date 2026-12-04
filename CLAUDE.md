@@ -970,6 +970,34 @@ Postman-style shell, logged in:
   bytes verified with the shipped key + SHA256SUMS + the server's notes; add-only; `--latest` only for the newest
   non-yanked version) — the update server stays the source of truth. macOS is deferred, never
   excluded: OS / arch are data everywhere (`darwin`, `universal` accepted by discovery).
+- **Agent access (MCP)** (Go: `internal/mcp` — server runtime, guard, `Add` / `Fail` —, `agent_access.go` settings +
+  lifecycle, tools `agent_tools.go` / `agent_tools_env.go` / `agent_tools_run.go`, cascade mirror `internal/cascade`; UI
+  `AgentAccessSection` in Settings, the top-bar `.agent-indicator`, rules `src/agentAccess.ts` + `src/agentChanges.ts`
+  (tested), state `src/agentStore.ts`). A local MCP server inside the app (official Go SDK
+  `github.com/modelcontextprotocol/go-sdk`, Streamable HTTP, `http://127.0.0.1:<port>/mcp`). **Binds 127.0.0.1 ONLY**
+  (never configurable); Host must be `127.0.0.1:<port>` / `localhost:<port>` and an Origin, if any, a localhost one
+  (DNS-rebinding guard, 403); `Authorization: Bearer <token>`, constant-time compare, else 401. Local settings only:
+  `mcp_enabled` (off by default), `mcp_port` (7411; 1024–65535), `mcp_token` (32 random bytes hex, made on the first
+  enable; Regenerate restarts the server so the old one dies at once) — never sent to the Ghostman server, never
+  logged. Starts at app start when enabled, applies toggles / port changes at once, a port in use = not running +
+  the reason in Settings (no fallback port), stopped first on shutdown. **Scope** = the project open in the app
+  (`current_project_id`); `open_project` switches it through SelectTeam / SelectProject (the UI follows); not signed
+  in / no project → a tool error, the server keeps running. **Tools** (`wantAgentTools` in `agent_tools_test.go` is
+  the exact list) call the SAME Go functions as the bound methods (validation, errors, secrets routing through
+  `internal/envs`, auth memory); every input struct's `jsonschema` tags are its agent-facing docs. A tool error is
+  ONE sentence (`mcp.Fail`, isError result); a server 404/403 → "Not found (or no access)."; delete tools say
+  "Immediate". `send_request` = `editor.go`'s ONE send path with `sendControl{source: agent, envID}` (own inflight
+  slot, no tab state, history `source = 'agent'`, migration 00016) and the cascade resolved in Go (`internal/cascade`,
+  the TS resolver's mirror, table-tested); it returns the body AS RECEIVED (no masking), text ≤ 256 KB
+  (`truncated` + size), binary → type + size, per-hop timing, console, script errors; a failed send is `ok: false`,
+  not isError. NEVER exposed: projects / teams / members / invitations / account, clearing history, app settings,
+  updates, tunnel control, secret values (list_environments: key + `secret` + `has_value`), proxy passwords
+  (`has_password`), flipping a variable's type; `generate_code` keeps `{{vars}}`, `get_history_entry` masks the
+  entry env's secrets in the resolved form. **UI follow-up**: every mutation emits `agent:changed`
+  {kinds, request_ids, deleted_ids}; MainScreen runs the usual refresh, reloads clean open request tabs, keeps a draft
+  with unsaved edits behind the "changed on server" notice (Reload / dismiss; `TabState.serverChanged`), and tabs
+  of deleted items close with a one-line notice. History rows of agent sends carry the `agent` tag. The indicator
+  (running only; tooltip = the port) opens Settings scrolled to the section.
 - **Current team/project** live in Go (`internal/workspace`), persisted in settings
   (`current_team_id`, `current_project_id`) and validated against fresh server lists on every
   load: a vanished team falls back to the first team with no project, a vanished project to no
@@ -1016,12 +1044,16 @@ jwt_preview.go           bound PreviewJWT (Auth tab "Preview token"; signing rul
 codegen.go               bound code generation: GenerateCode / GenerateCodeForRequest / HistoryCurl, prefs, targets
 redirects.go             follow-redirects: local global value, node setters (server), SaveFolderSettings
                          (folder auth + follow in one PATCH), legacy local→server push
+agent_access.go          Agent access (MCP): local settings, server lifecycle, bound Get/Set/Regenerate, agent:changed
+agent_tools*.go          the MCP tools (one per user action in the open project; exact list in agent_tools_test.go)
 updates.go               in-app updates: periodic check, ApplyUpdate (download/verify/swap), skip, restart, ListReleases
 ui_tokens_test.go        fails on color literals outside frontend/src/tokens.css
 cmd/release/             release tool: changelog section, asset discovery, signing, add-only upload, `tag` checks
 cmd/release-keygen/      generates the ed25519 release keypair (private key outside the repo)
 internal/updater/        semver, releases client, download, sha256 + ed25519 verify, selfupdate apply, notes HTML
 internal/engine/         HTTP request engine (the product core)
+internal/mcp/            local MCP server: loopback listener, Host/Origin guard, bearer auth, tool helpers, client
+internal/cascade/        Go mirror of the cascading-settings resolver + script chain (UI-less sends: agent tools)
 internal/api/            typed client for the Ghostman server API (/api/v1)
 internal/session/        server URL resolution, auth state machine, login/logout/settings
 internal/workspace/      current team/project selection: persist, validate, fall back
@@ -1089,4 +1121,6 @@ frontend/                Vite + Solid + TS
 - Scripts: gm.sendRequest, async / timers, require, collection / global variable scopes; import translation of
   pm.test / pm.expect (kept as [postman] comments for now).
 - Updates: macOS (app bundle swap, notarization), arm64 builds in CI, delta updates, an update channel (beta).
+- Agent access: a standalone headless binary + personal access tokens (no running app), per-tool permissions /
+  a read-only mode, an approval prompt in the app for sends and deletes, tunnel control tools.
 - Import: curl paste (next); external $refs, callbacks / webhooks / links, XML body builders, multipart; export.

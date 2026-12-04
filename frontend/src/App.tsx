@@ -8,11 +8,16 @@ import SettingsModal from "./components/SettingsModal";
 import UpdatePopup from "./components/UpdatePopup";
 import { initUpdates } from "./updateStore";
 import { openReleaseNotes } from "./releaseNotesLink";
+import { refreshAgentAccess } from "./agentStore";
 
 export default function App() {
   const [authView, setAuthView] = createSignal<"login" | "register">("login");
   const [settingsOpen, setSettingsOpen] = createSignal(false);
-  const openSettings = () => setSettingsOpen(true);
+  const [settingsSection, setSettingsSection] = createSignal<"agent">();
+  const openSettings = (section?: "agent") => {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  };
 
   // After any session (e.g. register, then log out) the next auth screen is Login.
   createEffect(() => {
@@ -21,6 +26,7 @@ export default function App() {
 
   onMount(loadAuthState);
   onMount(() => void initUpdates()); // on every screen, login included
+  onMount(() => void refreshAgentAccess()); // the top-bar indicator
 
   return (
     <>
@@ -34,17 +40,17 @@ export default function App() {
           <UnreachableScreen />
         </Match>
         <Match when={authState().state === "logged_out" && authView() === "register"}>
-          <RegisterScreen onShowLogin={() => setAuthView("login")} onOpenSettings={openSettings} />
+          <RegisterScreen onShowLogin={() => setAuthView("login")} onOpenSettings={() => openSettings()} />
         </Match>
         <Match when={authState().state === "logged_out"}>
-          <LoginScreen onShowRegister={() => setAuthView("register")} onOpenSettings={openSettings} />
+          <LoginScreen onShowRegister={() => setAuthView("register")} onOpenSettings={() => openSettings()} />
         </Match>
         <Match when={authState().state === "logged_in"}>
           <MainScreen onOpenSettings={openSettings} />
         </Match>
       </Switch>
       <Show when={settingsOpen()}>
-        <SettingsModal onClose={() => setSettingsOpen(false)}
+        <SettingsModal onClose={() => setSettingsOpen(false)} section={settingsSection()}
           onReleaseNotes={openReleaseNotes() ? () => {
             setSettingsOpen(false);
             openReleaseNotes()!();

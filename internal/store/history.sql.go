@@ -107,7 +107,7 @@ func (q *Queries) DeleteHistoryForProject(ctx context.Context, projectID sql.Nul
 }
 
 const getHistoryEntry = `-- name: GetHistoryEntry :one
-SELECT id, created_at, project_id, request_id, request_name, method, url_template, url_resolved, env_id, env_name, req_headers_json, req_params_json, req_body_json, req_headers_resolved_json, req_body_resolved, status, duration_ms, error, resp_headers_json, resp_body, resp_body_size, resp_truncated, timings_json, req_auth_json, console_json, proxy_label, req_path_params_json FROM history WHERE id = ?
+SELECT id, created_at, project_id, request_id, request_name, method, url_template, url_resolved, env_id, env_name, req_headers_json, req_params_json, req_body_json, req_headers_resolved_json, req_body_resolved, status, duration_ms, error, resp_headers_json, resp_body, resp_body_size, resp_truncated, timings_json, req_auth_json, console_json, proxy_label, req_path_params_json, source FROM history WHERE id = ?
 `
 
 func (q *Queries) GetHistoryEntry(ctx context.Context, id int64) (History, error) {
@@ -141,6 +141,7 @@ func (q *Queries) GetHistoryEntry(ctx context.Context, id int64) (History, error
 		&i.ConsoleJson,
 		&i.ProxyLabel,
 		&i.ReqPathParamsJson,
+		&i.Source,
 	)
 	return i, err
 }
@@ -151,8 +152,8 @@ INSERT INTO history (
     env_id, env_name, req_headers_json, req_params_json, req_body_json,
     req_headers_resolved_json, req_body_resolved, status, duration_ms, error,
     resp_headers_json, resp_body, resp_body_size, resp_truncated, timings_json, req_auth_json, console_json,
-    proxy_label
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    proxy_label, source
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -182,6 +183,7 @@ type InsertHistoryParams struct {
 	ReqAuthJson            sql.NullString `json:"reqAuthJson"`
 	ConsoleJson            sql.NullString `json:"consoleJson"`
 	ProxyLabel             sql.NullString `json:"proxyLabel"`
+	Source                 string         `json:"source"`
 }
 
 func (q *Queries) InsertHistory(ctx context.Context, arg InsertHistoryParams) (int64, error) {
@@ -211,6 +213,7 @@ func (q *Queries) InsertHistory(ctx context.Context, arg InsertHistoryParams) (i
 		arg.ReqAuthJson,
 		arg.ConsoleJson,
 		arg.ProxyLabel,
+		arg.Source,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -219,7 +222,7 @@ func (q *Queries) InsertHistory(ctx context.Context, arg InsertHistoryParams) (i
 
 const listHistoryPage = `-- name: ListHistoryPage :many
 SELECT id, created_at, project_id, request_id, request_name, method, url_template, url_resolved,
-       env_name, status, duration_ms, error, resp_body_size, resp_truncated
+       env_name, status, duration_ms, error, resp_body_size, resp_truncated, source
 FROM history
 WHERE (CAST(?1 AS TEXT) = '' OR project_id = ?1)
   AND (CAST(?2 AS TEXT) = '' OR request_id = ?2)
@@ -265,6 +268,7 @@ type ListHistoryPageRow struct {
 	Error         sql.NullString `json:"error"`
 	RespBodySize  int64          `json:"respBodySize"`
 	RespTruncated int64          `json:"respTruncated"`
+	Source        string         `json:"source"`
 }
 
 // SUMMARY COLUMNS ONLY: never resp_body or the request JSON / resolved blobs
@@ -305,6 +309,7 @@ func (q *Queries) ListHistoryPage(ctx context.Context, arg ListHistoryPageParams
 			&i.Error,
 			&i.RespBodySize,
 			&i.RespTruncated,
+			&i.Source,
 		); err != nil {
 			return nil, err
 		}
