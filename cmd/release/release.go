@@ -383,3 +383,74 @@ func Summary(version string, expect []string, assets []Asset, res PublishResult,
 	}
 	return b.String()
 }
+
+// ---- GitHub Release mirror ----
+
+// Mirror copies the update server's release of version into dir for the GitHub
+// Release: every asset downloaded and verified (sha256 + ed25519 with pub — the
+// key the app ships), named ghostman-<os>-<arch>[.exe], plus SHA256SUMS and
+// notes.md (the server's notes). The server is the source of truth: a re-run
+// rebuilds every OS, and a rebuilt binary is not byte-identical to the one
+// already published, so GitHub gets the server's bytes, never the run's.
+// Returns the asset file names (sorted).
+func Mirror(ctx context.Context, c *updater.Client, version string, pub ed25519.PublicKey, dir string) ([]string, error) {
+	list, err := c.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rel *updater.Release
+	for i := range list {
+		if list[i].Version == version {
+			rel = &list[i]
+		}
+	}
+	switch {
+	case rel == nil:
+		return nil, fmt.Errorf("the update server has no release %s", version)
+	case rel.Yanked:
+		return nil, fmt.Errorf("%s is yanked on the update server — not mirrored", version)
+	case len(rel.Assets) == 0:
+		return nil, fmt.Errorf("the update server's release %s has no assets", version)
+	}
+	var names, sums []string
+	for _, a := range rel.Assets {
+		name := AssetFileName(a.OS, a.Arch)
+		if !assetName.MatchString(name) {
+			return nil, fmt.Errorf("unexpected asset %s/%s on the update server", a.OS, a.Arch)
+		}
+		tmp, err := updater.Download(ctx, c.HTTP, c.URL(a.URL), a.Size, dir, nil)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		if err := updater.Verify(tmp, a.SHA256, a.Signature, pub); err != nil {
+			_ = os.Remove(tmp)
+			return nil, fmt.Errorf("%s from the update server: %w", name, err)
+		}
+		if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+		sums = append(sums, strings.ToLower(a.SHA256)+"  "+name)
+	}
+	sort.Strings(names)
+	sort.Slice(sums, func(i, j int) bool { return sums[i][66:] < sums[j][66:] })
+	if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(strings.Join(sums, "\n")+"\n"), 0o644); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte(rel.Notes), 0o644); err != nil {
+		return nil, err
+	}
+	// "latest": whether this is the newest non-yanked version on the server, so
+	// a GitHub Release for an older (or test) version never takes the badge.
+	latest := "true"
+	mine, _ := updater.ParseSemver(version)
+	for _, r := range list {
+		if v, err := updater.ParseSemver(r.Version); err == nil && !r.Yanked && v.Compare(mine) > 0 {
+			latest = "false"
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "latest"), []byte(latest+"\n"), 0o644); err != nil {
+		return nil, err
+	}
+	return names, nil
+}

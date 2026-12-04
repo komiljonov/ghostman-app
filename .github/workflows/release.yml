@@ -6,7 +6,9 @@
 # runs when at least one build succeeded and reports the missing ones; once the
 # cause is fixed, run this workflow by hand (workflow_dispatch, version = the
 # same version) — it rebuilds from the same tag and only the missing platforms
-# are added (published ones are skipped, never replaced).
+# are added (published ones are skipped, never replaced). The publish job then
+# mirrors the update server's release to a GitHub Release (tag v<version>): the
+# server's verified bytes + SHA256SUMS + notes, add-only too.
 #
 # Repository settings → Secrets and variables → Actions:
 #   secrets   GHOSTMAN_SIGNING_KEY    the ed25519 private key (cmd/release-keygen output, the base64 text)
@@ -138,12 +140,23 @@ jobs:
     needs: [version, build]
     if: ${{ !cancelled() && needs.version.result == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # the GitHub Release (this job only; the builds stay read-only)
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      # The release TOOL comes from the workflow's own commit (the tag for a tag push,
+      # main for a manual run), so a re-run of an older version uses today's tool; only
+      # the tag's CHANGELOG.md (its notes) is read from the tag.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v7
         with:
           ref: refs/tags/v${{ needs.version.outputs.version }}
+          path: _tag
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
@@ -174,5 +187,39 @@ jobs:
         # failed build shows up as "not built" in the summary instead of silently absent.
         run: >-
           go run ./cmd/release --ci --version "$VERSION" --assets-dir dist
+          --changelog _tag/CHANGELOG.md
           --expect windows/amd64,linux/amd64
           --summary "$GITHUB_STEP_SUMMARY"
+      # A public copy of the update server's release (the server stays the source of
+      # truth): its verified bytes, SHA256SUMS and notes. Add-only like the server —
+      # files already attached are left alone; only SHA256SUMS is refreshed.
+      - name: GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GHOSTMAN_UPDATE_URL: ${{ vars.UPDATE_URL }}
+        run: |
+          out="$RUNNER_TEMP/gh-release"
+          go run ./cmd/release mirror --version "$VERSION" --out "$out"
+          tag="v$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "GitHub Release $tag exists — attaching what it lacks"
+          else
+            gh release create "$tag" --verify-tag --title "Ghostman $VERSION" \
+              --notes-file "$out/notes.md" --latest="$(cat "$out/latest")"
+          fi
+          have="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+          added=()
+          for f in "$out"/ghostman-*; do
+            n="$(basename "$f")"
+            if grep -qxF "$n" <<< "$have"; then
+              echo "$n: already attached — left untouched"
+            else
+              gh release upload "$tag" "$f"
+              added+=("$n")
+            fi
+          done
+          gh release upload "$tag" "$out/SHA256SUMS" --clobber
+          url="$(gh release view "$tag" --json url --jq .url)"
+          printf '\nGitHub Release: %s — attached in this run: %s\n' "$url" "${added[*]:-nothing new}" >> "$GITHUB_STEP_SUMMARY"

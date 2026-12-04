@@ -945,7 +945,11 @@ Postman-style shell, logged in:
   OS; `--version` smoke check; artifact `ghostman-<os>-<arch>`) → ONE publish job when ≥ 1 build succeeded
   (`--expect` the matrix's platforms, `--summary $GITHUB_STEP_SUMMARY`: published / already published / not built /
   Failed + "Nothing was published"); workflow_dispatch `version` re-builds an existing tag to add a missing OS;
-  concurrency per version; `contents: read`; actions/* only, major-pinned; repo variable `UPDATE_URL`. macOS is deferred, never
+  concurrency per version; `contents: read` (publish job: `write`, for the GitHub Release only); actions/* only,
+  major-pinned; repo variable `UPDATE_URL`. The publish job runs the TOOL from the workflow's commit and reads only
+  the tag's CHANGELOG.md. **GitHub Release** = a mirror of the server's release (`cmd/release mirror`: the server's
+  bytes verified with the shipped key + SHA256SUMS + the server's notes; add-only; `--latest` only for the newest
+  non-yanked version) — the update server stays the source of truth. macOS is deferred, never
   excluded: OS / arch are data everywhere (`darwin`, `universal` accepted by discovery).
 - **Current team/project** live in Go (`internal/workspace`), persisted in settings
   (`current_team_id`, `current_project_id`) and validated against fresh server lists on every

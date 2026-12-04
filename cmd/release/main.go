@@ -41,6 +41,7 @@ func main() {
 type options struct {
 	ci, local, dryRun  bool
 	version, assetsDir string
+	out                string // mirror: where the update server's release is copied
 	server, changelog  string
 	apiServer, keyB64  string   // local builds: the app's default API server; a test-only release key override
 	summary            string   // CI: append a markdown outcome here (the job summary)
@@ -49,8 +50,8 @@ type options struct {
 
 func parse(args []string) (string, options, error) {
 	cmd := "publish"
-	if len(args) > 0 && args[0] == "tag" {
-		cmd, args = "tag", args[1:]
+	if len(args) > 0 && (args[0] == "tag" || args[0] == "mirror") {
+		cmd, args = args[0], args[1:]
 	}
 	fs := flag.NewFlagSet("release", flag.ContinueOnError)
 	var o options
@@ -58,6 +59,7 @@ func parse(args []string) (string, options, error) {
 	fs.BoolVar(&o.local, "local", false, "local mode: build this OS, then publish (tag: publish locally instead of CI)")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "tag: run the checks, print what would happen, change nothing")
 	fs.StringVar(&o.version, "version", "", "the version, e.g. 1.4.0")
+	fs.StringVar(&o.out, "out", "", "mirror: directory for the server's assets + SHA256SUMS + notes.md (GitHub Release)")
 	fs.StringVar(&o.assetsDir, "assets-dir", "", "CI: directory with ghostman-<os>-<arch>[.exe]")
 	fs.StringVar(&o.server, "server", envOr("GHOSTMAN_UPDATE_URL", defaultUpdateURL), "the update server (releases API)")
 	fs.StringVar(&o.changelog, "changelog", "CHANGELOG.md", "the changelog")
@@ -79,6 +81,9 @@ func parse(args []string) (string, options, error) {
 	}
 	if _, err := updater.ParseSemver(o.version); err != nil {
 		return "", o, err
+	}
+	if cmd == "mirror" && o.out == "" {
+		return "", o, errors.New("mirror needs --out")
 	}
 	if cmd == "publish" && o.ci == o.local {
 		return "", o, errors.New("choose --ci or --local")
@@ -103,8 +108,11 @@ func run(args []string, out io.Writer) error {
 	}
 	ctx := context.Background()
 	s := Server{Base: o.server, Token: os.Getenv("GHOSTMAN_RELEASE_TOKEN"), HTTP: &http.Client{Timeout: 10 * time.Minute}}
-	if cmd == "tag" {
+	switch cmd {
+	case "tag":
 		return tag(ctx, s, o, out)
+	case "mirror":
+		return mirror(ctx, o, updater.ReleasePublicKey, out)
 	}
 	return publish(ctx, s, o, out)
 }
@@ -345,5 +353,24 @@ func tag(ctx context.Context, s Server, o options, out io.Writer) error {
 	if u := ActionsURL(remote); u != "" {
 		fmt.Fprintln(out, "CI builds and publishes it:", u)
 	}
+	return nil
+}
+
+// mirror: the update server's release of o.version into o.out, verified with
+// the key the app ships (pubB64), for the GitHub Release.
+func mirror(ctx context.Context, o options, pubB64 string, out io.Writer) error {
+	pub, err := updater.ParsePublicKey(pubB64)
+	if err != nil {
+		return fmt.Errorf("the release public key (internal/updater/pubkey.go): %w", err)
+	}
+	if err := os.MkdirAll(o.out, 0o755); err != nil {
+		return err
+	}
+	c := updater.NewClientWith(o.server, &http.Client{Timeout: 10 * time.Minute})
+	names, err := Mirror(ctx, c, o.version, pub, o.out)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Mirrored %s from %s: %s (+ SHA256SUMS, notes.md), verified.\n", o.version, o.server, strings.Join(names, ", "))
 	return nil
 }
