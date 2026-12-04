@@ -1,0 +1,66 @@
+# Release: pushing a tag v<version> (task new_release) builds Windows and Linux
+# and publishes both to the update server (cmd/release --ci). Each build job
+# publishes its own asset; the release tool is add-only, so the second job adds
+# its platform to the version the first one created.
+#
+# Secrets (repository settings → Secrets and variables → Actions):
+#   GHOSTMAN_SIGNING_KEY    the ed25519 private key (cmd/release-keygen output)
+#   GHOSTMAN_RELEASE_TOKEN  the server's RELEASE_TOKEN
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            goos: windows
+            exe: ghostman.exe
+            tags: ""
+          - os: ubuntu-24.04
+            goos: linux
+            exe: ghostman
+            tags: "-tags webkit2_41"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Linux build dependencies
+        if: matrix.goos == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
+      - name: Version from the tag
+        shell: bash
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Build
+        shell: bash
+        run: wails build ${{ matrix.tags }} -ldflags "-X main.appVersion=${VERSION} -X main.updateURL=https://api.ghostman.uz -X main.defaultServerURL=https://api.ghostman.uz"
+      - name: Smoke check (--version)
+        shell: bash
+        run: |
+          got="$(./build/bin/${{ matrix.exe }} --version | tr -d '\r')"
+          test "$got" = "$VERSION" || { echo "built version is '$got', expected '$VERSION'"; exit 1; }
+      - name: Stage the asset
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ "${{ matrix.goos }}" = windows ]; then cp build/bin/ghostman.exe dist/ghostman-windows-amd64.exe; else cp build/bin/ghostman dist/ghostman-linux-amd64; fi
+      - name: Publish
+        env:
+          GHOSTMAN_SIGNING_KEY: ${{ secrets.GHOSTMAN_SIGNING_KEY }}
+          GHOSTMAN_RELEASE_TOKEN: ${{ secrets.GHOSTMAN_RELEASE_TOKEN }}
+        run: go run ./cmd/release --ci --version ${{ env.VERSION }} --assets-dir dist

@@ -27,3 +27,12 @@ frontend/dist/*
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# Release signing keys: NEVER commit one (cmd/release-keygen refuses to write
+# inside a repository; this is the second guard).
+*.key
+*.pem
+*release-key*
+*signing-key*
+# ...but not the keygen tool's source (its directory name matches the guard).
+!cmd/release-keygen/

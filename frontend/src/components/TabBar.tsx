@@ -96,6 +96,9 @@ export default function TabBar(props: Props) {
                     <Match when={t().kind === "history"}>
                       <span class="env-chip"><Icon name="history" size={12} /></span>
                     </Match>
+                    <Match when={t().kind === "changelog"}>
+                      <span class="env-chip"><Icon name="bookmark" size={12} /></span>
+                    </Match>
                     <Match when={t().kind === "proxy"}>
                       <span class="env-chip">PROXY</span>
                     </Match>

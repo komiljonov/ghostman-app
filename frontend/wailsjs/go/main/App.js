@@ -10,8 +10,20 @@ export function AddRecentHeaderKey(arg1, arg2) {
   return window['go']['main']['App']['AddRecentHeaderKey'](arg1, arg2);
 }
 
+export function ApplyUpdate() {
+  return window['go']['main']['App']['ApplyUpdate']();
+}
+
 export function CancelRequest(arg1) {
   return window['go']['main']['App']['CancelRequest'](arg1);
+}
+
+export function CancelUpdate() {
+  return window['go']['main']['App']['CancelUpdate']();
+}
+
+export function CheckForUpdates() {
+  return window['go']['main']['App']['CheckForUpdates']();
 }
 
 export function ChooseImportFile() {
@@ -298,6 +310,10 @@ export function GetUIPrefs() {
   return window['go']['main']['App']['GetUIPrefs']();
 }
 
+export function GetUpdateInfo() {
+  return window['go']['main']['App']['GetUpdateInfo']();
+}
+
 export function GetWebhook(arg1) {
   return window['go']['main']['App']['GetWebhook'](arg1);
 }
@@ -348,6 +364,10 @@ export function ListProjects(arg1) {
 
 export function ListProxies(arg1) {
   return window['go']['main']['App']['ListProxies'](arg1);
+}
+
+export function ListReleases() {
+  return window['go']['main']['App']['ListReleases']();
 }
 
 export function ListRequestFiles(arg1) {
@@ -484,6 +504,10 @@ export function ReorderRequests(arg1, arg2, arg3) {
 
 export function ReorderVariables(arg1, arg2) {
   return window['go']['main']['App']['ReorderVariables'](arg1, arg2);
+}
+
+export function RestartToUpdate() {
+  return window['go']['main']['App']['RestartToUpdate']();
 }
 
 export function RestoreHistoryEntry(arg1, arg2) {
@@ -654,6 +678,10 @@ export function SetTunnelTarget(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SetTunnelTarget'](arg1, arg2, arg3, arg4);
 }
 
+export function SetUpdateAutoCheck(arg1) {
+  return window['go']['main']['App']['SetUpdateAutoCheck'](arg1);
+}
+
 export function SetVariableKey(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetVariableKey'](arg1, arg2, arg3);
 }
@@ -672,6 +700,10 @@ export function SetWebhookMode(arg1, arg2) {
 
 export function SetWebhookOrder(arg1, arg2) {
   return window['go']['main']['App']['SetWebhookOrder'](arg1, arg2);
+}
+
+export function SkipUpdateVersion(arg1) {
+  return window['go']['main']['App']['SkipUpdateVersion'](arg1);
 }
 
 export function SwitchAuthType(arg1, arg2, arg3) {

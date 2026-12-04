@@ -16,6 +16,7 @@ import (
 	"ghostman/internal/envs"
 	"ghostman/internal/session"
 	"ghostman/internal/store"
+	"ghostman/internal/updater"
 	"ghostman/internal/workspace"
 )
 
@@ -46,6 +47,11 @@ type App struct {
 	captures   captureCache   // the capture the webhook detail view shows
 	examples   exampleCache   // the examples opened in Examples sub-tabs (examples.go)
 	tunnels    *tunnelRuntime // live tunnels (tunnels.go)
+	updates    *updateRuntime // in-app updates (updates.go)
+
+	appVersion string // main.appVersion ("dev" for unversioned builds)
+	updateURL  string // main.updateURL: where releases come from
+	releaseKey string // base64 ed25519 public key updates are verified with
 
 	quitMu   sync.Mutex
 	quitting bool
@@ -67,7 +73,10 @@ func NewApp(eng *engine.Engine, defaultServerURL string) *App {
 		engine:    eng,
 		serverURL: defaultServerURL,
 		authReady: make(chan struct{}),
-		sends:     map[string]*inflight{},
+		// main.go sets the build's values; tests keep a dev build.
+		appVersion: updater.DevVersion,
+		updateURL:  "https://api.ghostman.uz",
+		sends:      map[string]*inflight{},
 
 		responses:  newResponseStore(),
 		saveDialog: runtime.SaveFileDialog,
@@ -90,6 +99,7 @@ func openFileDialog() openDialog {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	slog.Info("ghostman starting", "version", a.appVersion)
 	if err := a.init(ctx); err != nil {
 		a.startupErr = err
 		close(a.authReady)
@@ -110,6 +120,7 @@ func (a *App) startup(ctx context.Context) {
 		st := a.session.Check(ctx)
 		slog.Info("auth state", "state", st.State, "server", st.ServerURL)
 		a.startTunnels(ctx) // every configured live tunnel connects, no UI needed
+		a.startUpdateChecks(ctx)
 	}()
 }
 
@@ -126,6 +137,7 @@ func (a *App) init(ctx context.Context) error {
 	a.workspace = workspace.New(a.store)
 	a.envs = envs.New(a.store)
 	a.initTunnels()
+	a.initUpdates()
 
 	a.session, err = session.NewManager(a.store, func(baseURL string) session.Client {
 		c := api.New(baseURL)
@@ -139,6 +151,7 @@ func (a *App) init(ctx context.Context) error {
 
 func (a *App) shutdown(context.Context) {
 	a.stopTunnels()
+	a.stopUpdateChecks()
 	if a.store == nil {
 		return
 	}

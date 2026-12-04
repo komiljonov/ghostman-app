@@ -3497,6 +3497,63 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class ReleaseView {
+	    version: string;
+	    published_at: string;
+	    notes_html: string;
+	    yanked: boolean;
+	    installed: boolean;
+	    download_url: string;
+	    size: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReleaseView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.published_at = source["published_at"];
+	        this.notes_html = source["notes_html"];
+	        this.yanked = source["yanked"];
+	        this.installed = source["installed"];
+	        this.download_url = source["download_url"];
+	        this.size = source["size"];
+	    }
+	}
+	export class ReleaseListResult {
+	    data: ReleaseView[];
+	    error?: session.Problem;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReleaseListResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.data = this.convertValues(source["data"], ReleaseView);
+	        this.error = this.convertValues(source["error"], session.Problem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class RequestFile {
 	    key: string;
 	    path: string;
@@ -4100,6 +4157,100 @@ export namespace main {
 	        this.script_height_pre = source["script_height_pre"];
 	        this.script_height_post = source["script_height_post"];
 	    }
+	}
+	export class UpdateApplyResult {
+	    status: string;
+	    message: string;
+	    download_url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateApplyResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.message = source["message"];
+	        this.download_url = source["download_url"];
+	    }
+	}
+	export class UpdateCheckResult {
+	    status: string;
+	    release?: ReleaseView;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateCheckResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.release = this.convertValues(source["release"], ReleaseView);
+	        this.message = source["message"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class UpdateInfo {
+	    version: string;
+	    update_url: string;
+	    dev: boolean;
+	    key_missing: boolean;
+	    auto_check: boolean;
+	    skipped: string[];
+	    state: string;
+	    available?: ReleaseView;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.update_url = source["update_url"];
+	        this.dev = source["dev"];
+	        this.key_missing = source["key_missing"];
+	        this.auto_check = source["auto_check"];
+	        this.skipped = source["skipped"];
+	        this.state = source["state"];
+	        this.available = this.convertValues(source["available"], ReleaseView);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class VariableResult {
 	    data?: api.Variable;

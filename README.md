@@ -141,6 +141,7 @@ task build:linux      # Linux amd64 binary, built in Docker (works from Windows 
 | `task frontend:check` | `tsc --noEmit` in `frontend/` (installs deps first if needed) |
 | `task sqlc` | regenerate Go from `internal/store/queries/*.sql` (schema = migrations dir) |
 | `task migrate:create -- <name>` | new goose SQL migration in `internal/store/migrations/` |
+| `task new_release VERSION=x.y.z` | check, tag `v<VERSION>` and push it — CI builds, signs and publishes (see Releasing) |
 
 Migrations are embedded in the binary and applied automatically at startup.
 
@@ -165,6 +166,86 @@ app's built-in default.
   never used for this.
 - If the server cannot be reached, the app shows a "Cannot reach server" screen with the URL,
   the reason, and an inline field to fix it; wrong credentials are shown under the login form.
+
+## Releasing
+
+Versions are strict semver (`1.4.0`). A binary knows its version from `-ldflags`
+(`main.appVersion`; `task build VERSION=1.4.0`); without one it is `dev`, which never updates.
+`ghostman --version` prints it. Updates always come from `main.updateURL` (default
+`https://api.ghostman.uz`, `task build UPDATE_URL=...` for another server) — never from the
+server URL chosen in Settings.
+
+### One-time setup
+
+1. **Signing keypair** (ed25519). Run, with a path OUTSIDE this repository:
+
+   ```sh
+   go run ./cmd/release-keygen -out ~/ghostman-release.key
+   ```
+
+   It writes the private key there (it refuses a path inside a git repo and never
+   overwrites) and prints the public key. Paste the public key into
+   `internal/updater/pubkey.go` (`ReleasePublicKey`) and commit that. Until it is set, the app
+   never offers an update. Key files are in `.gitignore` (`*.key`, `*.pem`, `*release-key*`,
+   `*signing-key*`) as a guard — still, never commit one.
+2. **GitHub secrets** (repository → Settings → Secrets and variables → Actions):
+   - `GHOSTMAN_SIGNING_KEY` — the contents of the private key file.
+   - `GHOSTMAN_RELEASE_TOKEN` — the server's `RELEASE_TOKEN` (the admin releases bearer token).
+3. Keep a backup of the private key somewhere safe and offline (a password manager).
+
+### Normal flow
+
+1. Add a section to `CHANGELOG.md`: `## 1.4.0 — 2026-12-04` followed by the notes (markdown;
+   they become the release notes users see in the app).
+2. Commit it to `main` and push.
+3. `task new_release VERSION=1.4.0`. It refuses unless the tree is clean, you are on `main`
+   and not behind `origin`, the version is valid semver, greater than the latest published one
+   (asked from the server) and `CHANGELOG.md` has its section. Then it creates and pushes the
+   tag `v1.4.0` and prints the Actions URL.
+4. The `release` workflow (`.github/workflows/release.yml`) builds Windows and Linux amd64,
+   checks `--version`, and runs `go run ./cmd/release --ci`: it signs every
+   `ghostman-<os>-<arch>[.exe]` and uploads them in one call with the changelog section as the
+   notes.
+
+`DRY_RUN=1` only runs the checks. `LOCAL=1` builds this OS here and publishes it (no CI) — the
+same signing and upload, with `GHOSTMAN_SIGNING_KEY` (contents or a path) and
+`GHOSTMAN_RELEASE_TOKEN` in your environment.
+
+Publishing is **add-only**: re-running for an existing version uploads only the assets that are
+missing (`published` / `skipped` are printed), so a failed CI leg can be re-run, and a
+published file is never replaced. To ship a fix, release a new version.
+
+### Yanking
+
+```sh
+curl -X DELETE -H "Authorization: Bearer $GHOSTMAN_RELEASE_TOKEN" \
+  https://api.ghostman.uz/api/v1/admin/releases/1.4.0
+```
+
+A yanked version is no longer offered (clients move on to the latest non-yanked one); the
+in-app Release notes still list it, marked "yanked". Installed copies are not touched —
+release a newer version to move them on (the app never downgrades).
+
+### In the app
+
+At startup and every 6 hours (Settings → About can turn this off) the app asks the update
+server for the latest release for its OS/arch. A newer one that was not skipped shows a card
+in the bottom-right corner; network errors are only logged. "Update now" downloads with
+progress, verifies the SHA-256 AND the ed25519 signature, and swaps the executable in place,
+keeping the previous one as `<exe>.old`; "Restart now" saves open tabs through the normal quit
+path and relaunches. If the executable's folder is not writable, the card offers the download
+instead. A release without an asset for this OS/arch is simply not offered.
+
+### If the private key is lost or leaked
+
+- **Lost:** no new release can be signed for the installed apps — they verify against the
+  public key compiled into them. Generate a new keypair, put the new public key in
+  `pubkey.go`, and ship a release; every user has to install that one MANUALLY (download it),
+  after which updates work again.
+- **Leaked:** whoever has it can sign binaries the apps would accept (publishing still needs
+  the release token). Rotate the release token on the server at once, then proceed as for a
+  lost key — the old public key stops being trusted only once users manually install a build
+  with the new one.
 
 ## Data location
 

@@ -1,0 +1,242 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+const changelog = `# Changelog
+
+## 1.4.0 — 2026-12-04
+
+- **Tunnels** forward to localhost.
+- Faster sends.
+
+## 1.3.0 — 2026-11-01
+
+- Older things.
+`
+
+func TestChangelogSection(t *testing.T) {
+	notes, err := ChangelogSection(changelog, "1.4.0")
+	if err != nil || notes != "- **Tunnels** forward to localhost.\n- Faster sends." {
+		t.Fatalf("1.4.0: %q %v", notes, err)
+	}
+	if notes, _ := ChangelogSection(changelog, "1.3.0"); notes != "- Older things." {
+		t.Fatalf("1.3.0: %q", notes)
+	}
+	if _, err := ChangelogSection(changelog, "1.5.0"); err == nil || !strings.Contains(err.Error(), "no section for 1.5.0") {
+		t.Fatalf("missing: %v", err)
+	}
+	if _, err := ChangelogSection("## 1.4.0 — x\n\n## 1.3.0\n- a", "1.4.0"); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("empty: %v", err)
+	}
+	if _, err := ChangelogSection("## 1.4.01 — x\n- a", "1.4.0"); err == nil {
+		t.Fatal("1.4.01 is not 1.4.0")
+	}
+}
+
+func TestDiscoverAssets(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"ghostman-windows-amd64.exe", "ghostman-linux-amd64", "ghostman-linux-arm64", "ghostman-windows-amd64",
+		"ghostman-linux-amd64.exe", "ghostman-plan9-amd64", "README.txt", "Ghostman-darwin-universal"} {
+		_ = os.WriteFile(filepath.Join(dir, n), []byte(n), 0o600)
+	}
+	assets, err := DiscoverAssets(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, a := range assets {
+		keys = append(keys, a.Key())
+	}
+	if strings.Join(keys, ",") != "linux_amd64,linux_arm64,windows_amd64" {
+		t.Fatalf("assets = %v", keys)
+	}
+}
+
+func TestLoadSigningKey(t *testing.T) {
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	b64 := base64.StdEncoding.EncodeToString(priv)
+	if k, err := LoadSigningKey(b64); err != nil || !bytes.Equal(k, priv) {
+		t.Fatal("inline key")
+	}
+	path := filepath.Join(t.TempDir(), "k")
+	_ = os.WriteFile(path, []byte(b64+"\n"), 0o600)
+	if k, err := LoadSigningKey(path); err != nil || !bytes.Equal(k, priv) {
+		t.Fatal("key file")
+	}
+	if k, err := LoadSigningKey(base64.StdEncoding.EncodeToString(priv.Seed())); err != nil || !bytes.Equal(k, priv) {
+		t.Fatal("seed")
+	}
+	for _, bad := range []string{"", "not base64!", base64.StdEncoding.EncodeToString([]byte("short"))} {
+		if _, err := LoadSigningKey(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+// fakeReleases is the server's release API: list + add-only publish.
+type fakeReleases struct {
+	mu       sync.Mutex
+	releases map[string]map[string]bool
+	notes    map[string]string
+	posts    []string
+}
+
+func (f *fakeReleases) server(t *testing.T) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/releases":
+			var out []map[string]any
+			for v, assets := range f.releases {
+				var as []map[string]string
+				for k := range assets {
+					p := strings.SplitN(k, "_", 2)
+					as = append(as, map[string]string{"os": p[0], "arch": p[1]})
+				}
+				out = append(out, map[string]any{"version": v, "assets": as})
+			}
+			_ = json.NewEncoder(w).Encode(out)
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/admin/releases":
+			if r.Header.Get("Authorization") != "Bearer tok" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			if err := r.ParseMultipartForm(32 << 20); err != nil {
+				t.Error(err)
+				return
+			}
+			v := r.FormValue("version")
+			var got []string
+			for k := range r.MultipartForm.File {
+				key := strings.TrimPrefix(k, "asset_")
+				if r.FormValue("sig_"+key) == "" {
+					t.Errorf("no signature for %s", key)
+				}
+				got = append(got, key)
+			}
+			if f.releases[v] == nil {
+				f.releases[v] = map[string]bool{}
+				f.notes[v] = r.FormValue("notes")
+			} else if r.FormValue("notes") != "" {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			for _, k := range got {
+				f.releases[v][k] = true
+			}
+			f.posts = append(f.posts, v+":"+strings.Join(got, ","))
+			w.WriteHeader(http.StatusCreated)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestPublishAddOnly(t *testing.T) {
+	f := &fakeReleases{releases: map[string]map[string]bool{}, notes: map[string]string{}}
+	srv := f.server(t)
+	s := Server{Base: srv.URL, Token: "tok", HTTP: srv.Client()}
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "ghostman-windows-amd64.exe"), []byte("win"), 0o600)
+	assets, _ := DiscoverAssets(dir)
+
+	res, err := PublishAll(context.Background(), s, "1.4.0", changelog, assets, key)
+	if err != nil || !res.New || strings.Join(res.Published, ",") != "windows_amd64" {
+		t.Fatalf("first: %+v %v", res, err)
+	}
+	if !strings.Contains(f.notes["1.4.0"], "Tunnels") {
+		t.Fatalf("notes = %q", f.notes["1.4.0"])
+	}
+	// Second run (the Linux job): only the missing platform, no notes.
+	_ = os.WriteFile(filepath.Join(dir, "ghostman-linux-amd64"), []byte("lin"), 0o600)
+	assets, _ = DiscoverAssets(dir)
+	res, err = PublishAll(context.Background(), s, "1.4.0", changelog, assets, key)
+	if err != nil || res.New || strings.Join(res.Published, ",") != "linux_amd64" || strings.Join(res.Skipped, ",") != "windows_amd64" {
+		t.Fatalf("second: %+v %v", res, err)
+	}
+	// Nothing to add: success, no request.
+	res, err = PublishAll(context.Background(), s, "1.4.0", changelog, assets, key)
+	if err != nil || len(res.Published) != 0 || len(f.posts) != 2 {
+		t.Fatalf("third: %+v %v posts %v", res, err, f.posts)
+	}
+	var out bytes.Buffer
+	report(&out, "1.4.0", res)
+	if !strings.Contains(out.String(), "Nothing to add") {
+		t.Fatal(out.String())
+	}
+	// No changelog section: refused before any upload.
+	if _, err := PublishAll(context.Background(), s, "1.5.0", changelog, assets, key); err == nil || len(f.posts) != 2 {
+		t.Fatalf("no section: %v", err)
+	}
+}
+
+func TestTagRefusals(t *testing.T) {
+	ok := RepoState{Branch: "main", Version: "1.4.0", Latest: "1.3.0"}
+	if p := TagProblems(ok); len(p) != 0 {
+		t.Fatalf("ok: %v", p)
+	}
+	cases := map[string]RepoState{
+		"uncommitted":    {Dirty: true, Branch: "main", Version: "1.4.0"},
+		"not on main":    {Branch: "feature/x", Version: "1.4.0"},
+		"behind origin":  {Branch: "main", Behind: 2, Version: "1.4.0"},
+		"not a version":  {Branch: "main", Version: "1.4"},
+		"not newer":      {Branch: "main", Version: "1.3.0", Latest: "1.3.0"},
+		"could not ask":  {Branch: "main", Version: "1.4.0", LatestErr: errors.New("offline")},
+		"no section for": {Branch: "main", Version: "1.4.0", ChangelogError: errors.New("CHANGELOG.md has no section for 1.4.0")},
+	}
+	for want, st := range cases {
+		p := TagProblems(st)
+		if len(p) != 1 || !strings.Contains(p[0], want) {
+			t.Errorf("%s: %v", want, p)
+		}
+	}
+}
+
+func TestTagDryRunChangesNothing(t *testing.T) {
+	var gitCalls []string
+	gitRun = func(args ...string) (string, error) {
+		gitCalls = append(gitCalls, strings.Join(args, " "))
+		return "git@github.com:komiljonov/ghostman-app.git", nil
+	}
+	gather = func(context.Context, Server, options) RepoState {
+		return RepoState{Branch: "main", Version: "1.4.0", Latest: "1.3.0"}
+	}
+	defer func() { gitRun, gather = git, gatherState }()
+	var out bytes.Buffer
+	if err := run([]string{"tag", "--version", "1.4.0", "--dry-run"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "DRY RUN — would create and push tag v1.4.0") || strings.Contains(strings.Join(gitCalls, ";"), "tag -a") {
+		t.Fatalf("out %q git %v", out.String(), gitCalls)
+	}
+	// A refused check: nothing tagged either.
+	gather = func(context.Context, Server, options) RepoState {
+		return RepoState{Dirty: true, Branch: "main", Version: "1.4.0"}
+	}
+	if err := run([]string{"tag", "--version", "1.4.0"}, &out); err == nil || !strings.Contains(err.Error(), "uncommitted") {
+		t.Fatalf("dirty: %v", err)
+	}
+	if strings.Contains(strings.Join(gitCalls, ";"), "tag -a") {
+		t.Fatal("tagged despite a failed check")
+	}
+	if u := ActionsURL("git@github.com:komiljonov/ghostman-app.git"); u != "https://github.com/komiljonov/ghostman-app/actions" {
+		t.Fatal(u)
+	}
+}

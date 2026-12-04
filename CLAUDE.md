@@ -915,6 +915,33 @@ Postman-style shell, logged in:
   request error "could not connect through the proxy X (addr): …". History: `proxy_label` (migration 00012)
   names the proxy of the first hop ("" = direct), shown in the detail's Resolved form; never the password. With
   no proxy resolved the engine's default transport still honours HTTP(S)_PROXY from the environment, as before.
+- **Versioning, releases and in-app updates** (Go: `internal/updater` — semver, client, download / verify /
+  apply —, glue `updates.go`; release tooling `cmd/release` + `cmd/release-keygen`; UI `UpdatePopup` /
+  `AboutSection` / `ReleaseNotesView`, rules `src/updateModel.ts` (tested), state `src/updateStore.ts`; README
+  "Releasing"). Build-time ldflags: `main.appVersion` (strict semver; default `dev` = never updates; `--version`
+  prints it), `main.updateURL` (default `https://api.ghostman.uz`; updates ALWAYS come from it, never from the
+  Settings server URL), `main.releaseKeyOverride` (test builds only). The ed25519 public key is the constant
+  `updater.ReleasePublicKey` (empty → no updates offered); the private key lives OUTSIDE the repo (keygen refuses a
+  path in a git repo; `.gitignore` guards `*.key` & co.) — never commit one. **Check**: at startup (non-blocking)
+  and every 6 h when `update_auto_check` ≠ "0"; `GET /releases/latest?os=&arch=`; newer semver, not in
+  `update_skipped` (JSON), with an asset for this OS/arch → `update:available` event; anything else (network
+  error, no asset, 404) is logged only, never a popup. Manual `CheckForUpdates` also reports skipped ones.
+  **Apply** (`ApplyUpdate`): exe folder not writable → status `manual` + download URL ("can't update itself
+  here"); download to a temp file with `update:progress` (throttled) + cancel; verify SHA-256 AND the ed25519
+  signature (failure → nothing installed, message says so); `selfupdate.Apply` keeping `<exe>.old`; never a
+  downgrade. **Restart now** = `RestartToUpdate`: flag + `runtime.Quit`, i.e. the normal save-on-quit handshake;
+  `main` relaunches after `wails.Run` returns. **UI**: popup = bottom-right card, NOT modal (z 30, under modals):
+  notes (Go-rendered goldmark, raw HTML off → sanitized; links open in the system browser, http(s) only) ·
+  Skip this version / Later / Update now → progress + Cancel → Restart now / On next launch; reopening after an
+  error / cancel shows the offer again. Profile menu: dot on the badge + "Update available". Settings → About:
+  version, Check for updates (inline result), auto-check toggle, Release notes. Tab kind `changelog` (persisted
+  like env tabs; `ListReleases`: every release, installed / yanked marked). **Publishing**: `CHANGELOG.md`
+  sections `## X.Y.Z — YYYY-MM-DD` are the notes; `task new_release VERSION=x.y.z` (refusal matrix: clean, on main,
+  not behind origin, semver, > latest published, changelog section; then tag `v<VERSION>` + push → CI
+  `.github/workflows/release.yml`; `LOCAL=1` builds + publishes this OS here; `DRY_RUN=1` checks only);
+  `cmd/release --ci` signs `ghostman-<os>-<arch>[.exe]` with `GHOSTMAN_SIGNING_KEY` and uploads them in ONE
+  multipart call with `GHOSTMAN_RELEASE_TOKEN`, add-only (existing assets skipped). macOS is deferred, never
+  excluded: OS / arch are data everywhere (`darwin`, `universal` accepted by discovery).
 - **Current team/project** live in Go (`internal/workspace`), persisted in settings
   (`current_team_id`, `current_project_id`) and validated against fresh server lists on every
   load: a vanished team falls back to the first team with no project, a vanished project to no
@@ -961,7 +988,11 @@ jwt_preview.go           bound PreviewJWT (Auth tab "Preview token"; signing rul
 codegen.go               bound code generation: GenerateCode / GenerateCodeForRequest / HistoryCurl, prefs, targets
 redirects.go             follow-redirects: local global value, node setters (server), SaveFolderSettings
                          (folder auth + follow in one PATCH), legacy local→server push
+updates.go               in-app updates: periodic check, ApplyUpdate (download/verify/swap), skip, restart, ListReleases
 ui_tokens_test.go        fails on color literals outside frontend/src/tokens.css
+cmd/release/             release tool: changelog section, asset discovery, signing, add-only upload, `tag` checks
+cmd/release-keygen/      generates the ed25519 release keypair (private key outside the repo)
+internal/updater/        semver, releases client, download, sha256 + ed25519 verify, selfupdate apply, notes HTML
 internal/engine/         HTTP request engine (the product core)
 internal/api/            typed client for the Ghostman server API (/api/v1)
 internal/session/        server URL resolution, auth state machine, login/logout/settings
@@ -989,6 +1020,8 @@ frontend/                Vite + Solid + TS
 ## Workflow
 
 - `task dev` / `task build` / `task test` / `task lint` / `task frontend:check`
+- Release: CHANGELOG.md section, then `task new_release VERSION=x.y.z` (README "Releasing"); `task build VERSION=x.y.z`
+  versions a local build (unversioned = `dev`).
 - Linux binary: `task build:linux` (Docker, any host — Wails v2 cannot cross-compile to Linux;
   `build/linux/Dockerfile`, WebKitGTK 4.1 via `-tags webkit2_41`) or `task build:linux:native`.
 - After changing SQL in `migrations/` or `queries/`: `task sqlc` (never edit generated `*.sql.go`).
@@ -1023,4 +1056,5 @@ frontend/                Vite + Solid + TS
   Postman import (still dropped), drag-and-drop of files onto the table.
 - Scripts: gm.sendRequest, async / timers, require, collection / global variable scopes; import translation of
   pm.test / pm.expect (kept as [postman] comments for now).
+- Updates: macOS (app bundle swap, notarization), arm64 builds in CI, delta updates, an update channel (beta).
 - Import: curl paste (next); external $refs, callbacks / webhooks / links, XML body builders, multipart; export.

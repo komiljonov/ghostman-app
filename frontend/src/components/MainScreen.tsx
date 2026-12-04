@@ -1,4 +1,7 @@
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { showUpdatePopup, updateAvailable } from "../updateStore";
+import { registerReleaseNotes } from "../releaseNotesLink";
+import ReleaseNotesView from "./ReleaseNotesView";
 import BrandMark from "./BrandMark";
 import { ConfirmQuit, ListMyInvitations, LoadWorkspace, Logout, SelectProject, SelectTeam } from "../../wailsjs/go/main/App";
 import { EventsOn } from "../../wailsjs/runtime/runtime";
@@ -127,6 +130,14 @@ export default function MainScreen(props: Props) {
     tabs()?.openEnvList();
     setPane("editor");
   };
+  // Settings → About → Release notes opens the tab (registered while logged in).
+  onMount(() => {
+    registerReleaseNotes(() => {
+      tabs()?.openChangelog();
+      setPane("editor");
+    });
+    onCleanup(() => registerReleaseNotes(undefined));
+  });
   const openHistory = () => {
     tabs()?.openHistory();
     setPane("editor");
@@ -340,6 +351,8 @@ export default function MainScreen(props: Props) {
           onImport={() => setImporting(true)}
           importDisabled={!projectId()}
           onSettings={props.onOpenSettings}
+          updateVersion={updateAvailable()?.version}
+          onUpdate={showUpdatePopup}
           onLogout={logout}
         />
         </div>
@@ -461,6 +474,9 @@ export default function MainScreen(props: Props) {
                           <HistoryView projectId={projectId()} requestIds={requestIds()} onOpenRequest={openRequest}
                             view={tab.historyView ?? DEFAULT_HISTORY_CHOICE}
                             onView={(patch) => controller().viewByKey(tab.key, (t) => (t.historyView = { ...(t.historyView ?? DEFAULT_HISTORY_CHOICE), ...patch }))} />
+                        </Match>
+                        <Match when={tab.kind === "changelog"}>
+                          <ReleaseNotesView />
                         </Match>
                         <Match when={tab.kind === "proxy"}>
                           <ProxyView proxyId={tab.id} />
