@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import BrandMark from "./BrandMark";
 import { ConfirmQuit, ListMyInvitations, LoadWorkspace, Logout, SelectProject, SelectTeam } from "../../wailsjs/go/main/App";
 import { EventsOn } from "../../wailsjs/runtime/runtime";
 import { api, importer, main, workspace } from "../../wailsjs/go/models";
@@ -300,7 +301,7 @@ export default function MainScreen(props: Props) {
     <div class="main-screen">
       <header class="topbar">
         <div class="topbar-left">
-          <strong class="brand">Ghostman</strong>
+          <span class="brand"><BrandMark size={20} /><span class="wordmark">ghostman</span></span>
           <TeamSwitcher
             teams={ws()?.teams ?? []}
             currentId={teamId()}
@@ -402,7 +403,7 @@ export default function MainScreen(props: Props) {
         </Show>
         <SidebarResizer />
         <section class="pane">
-          <Switch fallback={<div class="empty-pane"><p class="placeholder">{emptyText()}</p></div>}>
+          <Switch fallback={<div class="empty-pane"><BrandMark size={48} class="empty-mark" /><p class="placeholder">{emptyText()}</p></div>}>
             <Match when={pane() === "team-settings" && teamId()}>
               {(id) => (
                 <TeamSettingsView

@@ -3,6 +3,8 @@ import App from "./App";
 import { initTheme } from "./themeStore";
 import { initUIPrefs } from "./uiPrefs";
 import { initRedirectDefault } from "./redirectDefault";
+// Space Grotesk 600 (wordmark + large headings): bundled woff2, never loaded from the network.
+import "@fontsource/space-grotesk/latin-600.css";
 import "./tokens.css";
 import "./style.css";
 

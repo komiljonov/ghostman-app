@@ -1,4 +1,5 @@
 import { createSignal, Show } from "solid-js";
+import BrandMark from "./BrandMark";
 import { SetServerURL } from "../../wailsjs/go/main/App";
 import { authState, setAuthState } from "../authStore";
 import FormError from "./FormError";
@@ -27,6 +28,7 @@ export default function UnreachableScreen() {
   return (
     <div class="center-screen">
       <form class="auth-card" onSubmit={retry}>
+        <BrandMark size={56} class="auth-mark" label="ghostman" />
         <h1>Cannot reach server</h1>
         <p>
           Cannot reach server at <code>{authState().serverUrl}</code>

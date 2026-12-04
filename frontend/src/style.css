@@ -1,5 +1,7 @@
 /* Non-color tokens. Colors live in tokens.css only. */
 :root {
+  /* Space Grotesk 600 is bundled (main.tsx); the wordmark and large headings only. */
+  --display: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
   --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "DejaVu Sans Mono", monospace;
 }
 
@@ -633,9 +635,56 @@ button.danger-outline {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   margin-right: 10px;
-  font-size: 13px;
-  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.brand .brand-mark {
+  color: var(--accent);
+  flex: none;
+}
+
+/* "ghostman" as a logo: lowercase, Space Grotesk 600. */
+.wordmark {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.auth-mark {
+  flex: none;
+  align-self: center;
+  color: var(--accent);
+}
+
+.auth-card h1 {
+  font-family: var(--display);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Empty states: the mark at low emphasis above the hint. */
+.empty-pane {
+  flex-direction: column;
+  gap: 12px;
+}
+
+.empty-mark {
+  flex: none; /* in a flex column a bare <svg> would shrink to 0 */
+  color: var(--muted);
+  opacity: 0.35;
+}
+
+.tree-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 8px 8px;
 }
 
 .topbar-sep {

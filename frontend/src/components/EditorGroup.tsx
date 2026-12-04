@@ -1,4 +1,5 @@
 import { JSX, onMount, Show } from "solid-js";
+import BrandMark from "./BrandMark";
 import type { Rect, Side } from "../layoutTree";
 import { TabsController, TabState } from "../tabsController";
 import TabBar from "./TabBar";
@@ -63,7 +64,7 @@ export default function EditorGroup(props: Props) {
       <TabBar controller={props.controller} groupId={props.groupId} focused={props.focused}
         onTabPointerDown={props.onTabPointerDown} draggingKey={props.draggingKey} consumeClick={props.consumeClick} />
       <div class="group-content">
-        <Show when={active()} keyed fallback={<div class="empty-pane"><p class="placeholder">Open a request from the sidebar.</p></div>}>
+        <Show when={active()} keyed fallback={<div class="empty-pane"><BrandMark size={48} class="empty-mark" /><p class="placeholder">Open a request from the sidebar.</p></div>}>
           {(tab) => props.renderTab(tab)}
         </Show>
       </div>
