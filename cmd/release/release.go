@@ -216,11 +216,33 @@ func (s Server) Publish(ctx context.Context, version, notes string, assets []Ass
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	msg := strings.TrimSpace(string(body))
 	if json.Unmarshal(body, &env) == nil && env.Error.Message != "" {
-		msg = env.Error.Message
+		return fmt.Errorf("the server refused the release (%d): %s", resp.StatusCode, env.Error.Message)
 	}
-	return fmt.Errorf("the server refused the release (%d): %s", resp.StatusCode, msg)
+	return fmt.Errorf("the release upload got %d from something other than the Ghostman server (%s) — check that "+
+		"POST %s/api/v1/admin/releases reaches it through the proxy and that the proxy allows large, streamed uploads",
+		resp.StatusCode, foreignAnswer(resp.Header.Get("Server"), body), strings.TrimRight(s.Base, "/"))
+}
+
+var htmlTitle = regexp.MustCompile(`(?is)<title>\s*(.*?)\s*</title>`)
+
+// foreignAnswer: a short description of a response that is not the Ghostman
+// server's error shape — a proxy's HTML page (its title) or a snippet.
+func foreignAnswer(server string, body []byte) string {
+	what := strings.Join(strings.Fields(string(body)), " ")
+	if m := htmlTitle.FindSubmatch(body); m != nil {
+		what = string(m[1])
+	}
+	if len(what) > 120 {
+		what = what[:120] + "…"
+	}
+	if what == "" {
+		what = "empty body"
+	}
+	if server != "" {
+		what += ", Server: " + server
+	}
+	return what
 }
 
 // ---- the publish flow (CI and local modes) ----

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -308,5 +309,37 @@ func TestParseExpect(t *testing.T) {
 	}
 	if m := Missing([]string{"windows_amd64", "linux_amd64"}, []Asset{{OS: "linux", Arch: "amd64"}}); strings.Join(m, ",") != "windows_amd64" {
 		t.Fatal(m)
+	}
+}
+
+// A proxy's answer (nginx 502 page, another app's 401) is named as such, not
+// dumped as HTML.
+func TestForeignProxyAnswer(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		server string
+		body   string
+		want   string
+	}{
+		{502, "nginx/1.18.0 (Ubuntu)", "<html>\n<head><title>502 Bad Gateway</title></head>\n<body>…</body></html>", "(502 Bad Gateway, Server: nginx/1.18.0 (Ubuntu))"},
+		{401, "", `{"detail":"authentication required"}`, `({"detail":"authentication required"})`},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			if c.server != "" {
+				w.Header().Set("Server", c.server)
+			}
+			w.WriteHeader(c.status)
+			_, _ = w.Write([]byte(c.body))
+		}))
+		_, key, _ := ed25519.GenerateKey(rand.Reader)
+		dir := t.TempDir()
+		_ = os.WriteFile(filepath.Join(dir, "ghostman-linux-amd64"), []byte("lin"), 0o600)
+		assets, _ := DiscoverAssets(dir)
+		err := Server{Base: srv.URL, Token: "tok", HTTP: srv.Client()}.Publish(context.Background(), "1.4.0", "n", assets, key)
+		srv.Close()
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "something other than the Ghostman server") || strings.Contains(err.Error(), "<html>") {
+			t.Errorf("%d: %v", c.status, err)
+		}
 	}
 }
