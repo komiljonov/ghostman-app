@@ -36,8 +36,17 @@ type Webhook struct {
 	Slug       string `json:"slug"`
 	Domain     string `json:"domain"`
 	RespStatus int32  `json:"resp_status"`
-	CreatedAt  string `json:"created_at"`
+	// Mode is "static" (the configured response) or "live" (the tunnel answers;
+	// the configured response is the fallback). Synced: teammates see it.
+	Mode      string `json:"mode"`
+	CreatedAt string `json:"created_at"`
 }
+
+// Endpoint modes.
+const (
+	ModeStatic = "static"
+	ModeLive   = "live"
+)
 
 // WebhookDetail is one endpoint with its configured response.
 type WebhookDetail struct {
@@ -49,8 +58,11 @@ type WebhookDetail struct {
 	RespStatus  int32      `json:"resp_status"`
 	RespHeaders []KeyValue `json:"resp_headers"`
 	RespBody    string     `json:"resp_body"`
-	CreatedBy   string     `json:"created_by"`
-	CreatedAt   string     `json:"created_at"`
+	Mode        string     `json:"mode"`
+	// TunnelConnected: some app holds this endpoint's tunnel right now.
+	TunnelConnected bool   `json:"tunnel_connected"`
+	CreatedBy       string `json:"created_by"`
+	CreatedAt       string `json:"created_at"`
 }
 
 // NewWebhook is the input of CreateWebhook (Domain nil = the default).
@@ -66,6 +78,7 @@ type WebhookPatch struct {
 	RespStatus  *int32      `json:"resp_status,omitempty"`
 	RespHeaders *[]KeyValue `json:"resp_headers,omitempty"`
 	RespBody    *string     `json:"resp_body,omitempty"`
+	Mode        *string     `json:"mode,omitempty"`
 }
 
 // CaptureSummary is one captured request as the polling list returns it.
@@ -79,6 +92,40 @@ type CaptureSummary struct {
 	BodyTruncated bool   `json:"body_truncated"`
 	SourceIP      string `json:"source_ip"`
 	ReceivedAt    string `json:"received_at"`
+	// How the sender was answered: "static" | "tunnel" | "tunnel_fallback" ("" on
+	// old captures), the status sent, and the timing chips (measured values only:
+	// total = server, wait = the local handler as the app measured it).
+	RespondedVia string   `json:"responded_via"`
+	RespStatus   *int32   `json:"resp_status"`
+	TotalMs      *float64 `json:"total_ms"`
+	TunnelMs     *float64 `json:"tunnel_ms"`
+	WaitMs       *float64 `json:"wait_ms"`
+}
+
+// Ways a capture was answered.
+const (
+	RespondedStatic         = "static"
+	RespondedTunnel         = "tunnel"
+	RespondedTunnelFallback = "tunnel_fallback"
+)
+
+// CaptureTimings is capture_timings: measured values only, in ms. App is the
+// app's own timings (verbatim, only when tunneled).
+type CaptureTimings struct {
+	TotalMs    *float64    `json:"total_ms"`
+	BodyReadMs *float64    `json:"body_read_ms"`
+	TunnelMs   *float64    `json:"tunnel_ms"`
+	RespondMs  *float64    `json:"respond_ms"`
+	App        *AppTimings `json:"app"`
+}
+
+// AppTimings are what the app measured for one forwarded request (tunnel frame).
+type AppTimings struct {
+	AppMs      *float64 `json:"app_ms"`
+	ConnectMs  *float64 `json:"connect_ms"`
+	WaitMs     *float64 `json:"wait_ms"`
+	DownloadMs *float64 `json:"download_ms"`
+	Reused     bool     `json:"reused"`
 }
 
 // CapturedHeader is one received header, repeated names kept in order (Host first).
@@ -93,7 +140,17 @@ type Capture struct {
 	CaptureSummary
 	Headers []CapturedHeader `json:"headers"`
 	Body    []byte           `json:"body"`
+	// The response actually sent (nil headers + ResponseRecorded false on
+	// captures older than the snapshot).
+	RespHeaders    []CapturedHeader `json:"resp_headers"`
+	RespBody       []byte           `json:"resp_body"`
+	RespBodySize   int64            `json:"resp_body_size"`
+	RespTruncated  bool             `json:"resp_truncated"`
+	CaptureTimings *CaptureTimings  `json:"capture_timings"`
 }
+
+// ResponseRecorded: the capture carries a snapshot of the response sent.
+func (c Capture) ResponseRecorded() bool { return c.RespondedVia != "" && c.RespStatus != nil }
 
 func webhookPath(id string) string { return "/api/v1/webhooks/" + url.PathEscape(id) }
 

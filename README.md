@@ -54,13 +54,24 @@ put credentials in a **secret** variable (`{{API_TOKEN}}`): auth settings themse
 the server for the whole team, secret values never are. A header or query parameter you write
 yourself with the same name (e.g. your own `Authorization` header) wins over the one built from
 the Auth settings.
-**Webhooks** (the panel at the bottom of the sidebar): create a capture endpoint, give its URL
+**Tunnels** (the panel at the bottom of the sidebar): create a tunnel, give its URL
 (`https://<domain>/h/<slug>`) to the service that calls you, and watch the incoming requests arrive in
-its tab every 2 seconds — headers and body (pretty JSON, search, jq), newest first. You set the
-response the sender gets (status, headers, body). **Copy as request** turns a captured call into a
-request you can replay. Endpoints are shared with the team; polling pauses while the window is in the
-background.
-**Proxies** (the Proxies section at the bottom of the sidebar, under Webhooks): HTTP, HTTPS or SOCKS5 proxies shared with the team, each
+its tab every 2 seconds — headers and body (pretty JSON, search, jq), newest first. **Static response**
+mode answers every sender with the response you configure (status, headers, body). **Live tunnel** mode
+forwards each call through the app to a local server (Target URL, e.g. `http://localhost:8787`; optionally
+with the request's path and query appended) and the sender gets YOUR server's response, synchronously.
+The mode is shared with the team; the target, "fallback on local failure" and **Pause** are per machine
+(each teammate forwards to their own server; pausing is temporary and invisible to teammates). Every live
+tunnel you configured connects on its own when the app starts — no tab needs to be open — and reconnects
+after drops (1 s → 30 s backoff, at once after sleep or a network change). If your local server is down,
+the sender gets `502 ghostman tunnel: <reason>`, or — with "answer with the fallback response" ticked —
+the configured response (the server then waits for its 15 s deadline first). While the app is closed or
+the tunnel paused, senders get the configured (fallback) response at once. The tab shows the connection
+state, the latency (ping every 5 s: now, min / avg / max over 5 minutes, a sparkline, and a good / fair /
+poor band from the 30-second average), and each capture shows how it was answered (⇄ tunneled with total
+and handler time, → static, ⚠ fallback), the exact response sent, and the measured timings (server and
+app clocks, side by side). **Copy as request** turns a captured call into a request you can replay.
+**Proxies** (the Proxies section at the bottom of the sidebar, under Tunnels): HTTP, HTTPS or SOCKS5 proxies shared with the team, each
 with a bypass list (`localhost, *.internal.corp`). Requests and folders choose one in their Settings
 (inherit / use the project's global default from Settings / no proxy / a specific proxy); the timing panel
 shows which proxy a hop went through. A proxy's **password is stored only on your machine** — teammates

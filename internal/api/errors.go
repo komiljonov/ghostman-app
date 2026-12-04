@@ -71,6 +71,12 @@ func IsUnauthorized(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized
 }
 
+// IsNotFound reports whether err is the server answering 404 (gone, or no access).
+func IsNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound
+}
+
 func isConnRefused(err error) bool {
 	// 10061 is WSAECONNREFUSED, which syscall.ECONNREFUSED does not match on Windows.
 	var errno syscall.Errno

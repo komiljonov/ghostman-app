@@ -71,3 +71,11 @@ type Setting struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 }
+
+type WebhookTunnel struct {
+	EndpointID             string `json:"endpointId"`
+	TargetUrl              string `json:"targetUrl"`
+	AppendPath             int64  `json:"appendPath"`
+	FallbackOnLocalFailure int64  `json:"fallbackOnLocalFailure"`
+	Paused                 int64  `json:"paused"`
+}

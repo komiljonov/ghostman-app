@@ -13,7 +13,10 @@ import MediaPreview from "./MediaPreview";
 import MethodBadge from "./MethodBadge";
 import ResponseBody from "./ResponseBody";
 import ResponseFilterBar from "./ResponseFilterBar";
-import { BodyChoice, shownTextView } from "../viewChoice";
+import CaptureResponseView from "./CaptureResponseView";
+import CaptureTiming from "./CaptureTiming";
+import { captureChip } from "../tunnelModel";
+import { BodyChoice, CaptureSection, shownTextView } from "../viewChoice";
 
 interface Props {
   webhookId: string;
@@ -38,6 +41,9 @@ export default function CaptureDetailView(props: Props) {
   // Body | Headers and Pretty | Raw are the tab's choices; what is shown falls back
   // for a capture that can't (no Pretty form) without changing them.
   const part = () => props.view.part;
+  const section = (): CaptureSection => props.view.captureSection ?? "request";
+  const setSection = (captureSection: CaptureSection) => props.onView({ captureSection });
+  const chip = () => captureChip(s());
   const setPart = (part: "body" | "headers") => props.onView({ part });
   const setView = (body: BodyView) => props.onView({ body });
   const [fquery, setFquery] = createSignal("");
@@ -72,6 +78,7 @@ export default function CaptureDetailView(props: Props) {
           <Show when={s().body_truncated}>
             <span class="history-badge warn" title={truncatedNote()}>truncated</span>
           </Show>
+          <Show when={chip()}>{(c) => <span classList={{ "capture-chip": true, [c().kind]: true }} title={c().title}>{c().text}</span>}</Show>
         </div>
         <div class="history-actions">
           <button type="button" class="small" disabled={props.busy} onClick={() => props.onCopyAsRequest()}
@@ -94,6 +101,23 @@ export default function CaptureDetailView(props: Props) {
         </div>
       </header>
 
+      <div class="history-sections capture-sections">
+        <div class="segmented small" role="tablist" aria-label="Capture section">
+          <button type="button" role="tab" aria-selected={section() === "request"} classList={{ active: section() === "request" }}
+            onClick={() => setSection("request")}>Request</button>
+          <button type="button" role="tab" aria-selected={section() === "response"} classList={{ active: section() === "response" }}
+            onClick={() => setSection("response")}>Response sent</button>
+          <button type="button" role="tab" aria-selected={section() === "timing"} classList={{ active: section() === "timing" }}
+            onClick={() => setSection("timing")}>Timing</button>
+        </div>
+      </div>
+      <Show when={section() === "response"}>
+        <div class="history-section-body capture-extra"><CaptureResponseView response={d().response} via={s().responded_via} /></div>
+      </Show>
+      <Show when={section() === "timing"}>
+        <div class="history-section-body capture-extra"><CaptureTiming timings={d().timings} via={s().responded_via} /></div>
+      </Show>
+      <Show when={section() === "request"}>
       <div class="history-sections">
         <div class="segmented small" role="tablist" aria-label="Capture part">
           <button type="button" role="tab" aria-selected={part() === "body"} classList={{ active: part() === "body" }}
@@ -155,6 +179,7 @@ export default function CaptureDetailView(props: Props) {
           </Show>
         </Show>
       </div>
+      </Show>
       <Show when={saveMenu()}>
         {(m) => (
           <ContextMenu x={m().x} y={m().y} label="Save body" onClose={() => setSaveMenu(undefined)}

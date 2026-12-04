@@ -31,7 +31,7 @@ export function effectiveDomain(stored: string, offered: readonly string[]): Dom
 
 export const HOOKS_NOT_CONFIGURED = "hooks_not_configured";
 export const NOT_CONFIGURED_TEXT =
-  "Webhook capture is not set up on this server. Ask its administrator to configure HOOKS_DOMAINS.";
+  "Tunnels are not set up on this server. Ask its administrator to configure HOOKS_DOMAINS.";
 
 export const isNotConfigured = (p: { code?: string } | undefined | null) => p?.code === HOOKS_NOT_CONFIGURED;
 

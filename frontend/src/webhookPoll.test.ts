@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyPage, clearedFeed, createPoller, emptyFeed, failPoll, Feed, MAX_FEED, PollAnswer } from "./webhookPoll";
+import { applyPage, clearedFeed, createPoller, emptyFeed, failPoll, Feed, MAX_FEED, PollAnswer, pollCursor } from "./webhookPoll";
 
 type C = { id: number };
 const caps = (...ids: number[]): C[] => ids.map((id) => ({ id }));
@@ -173,5 +173,24 @@ describe("createPoller: interval, focus pause / resume, 404", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(calls.length).toBe(2);
     poller.dispose();
+  });
+});
+
+describe("rows waiting for their response (tunnels)", () => {
+  const now = Date.parse("2026-12-04T12:00:30Z");
+  const row = (id: number, resp: number | null, at = "2026-12-04T12:00:20Z") => ({ id, resp_status: resp, received_at: at });
+  it("polls from just before the oldest pending row, at most 30 s", () => {
+    const feed = { ...emptyFeed(), loaded: true, cursor: 12, captures: [row(12, null), row(11, 201), row(10, null)] };
+    expect(pollCursor(feed, now)).toBe(9);
+    expect(pollCursor(feed, now + 60_000)).toBe(12); // too old to be pending: an older capture
+    expect(pollCursor({ ...feed, captures: [row(12, 200)] }, now)).toBe(12);
+  });
+  it("a re-read replaces rows in place and is not counted as new", () => {
+    const feed = { ...emptyFeed(), loaded: true, cursor: 12, captures: [row(12, null), row(11, 201)] };
+    const next = applyPage(feed, [row(11, 201), row(12, 200), row(13, null)], { visible: false, pinned: false });
+    expect(next.captures.map((c) => `${c.id}:${c.resp_status}`)).toEqual(["13:null", "12:200", "11:201"]);
+    expect(next.unseen).toBe(1);
+    expect(next.fresh).toBe(1);
+    expect(next.cursor).toBe(13);
   });
 });

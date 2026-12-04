@@ -366,6 +366,10 @@ export function ListTeams() {
   return window['go']['main']['App']['ListTeams']();
 }
 
+export function ListTunnelConfigs() {
+  return window['go']['main']['App']['ListTunnelConfigs']();
+}
+
 export function ListVariables(arg1) {
   return window['go']['main']['App']['ListVariables'](arg1);
 }
@@ -416,6 +420,10 @@ export function PrepareExample(arg1) {
 
 export function PreviewJWT(arg1, arg2) {
   return window['go']['main']['App']['PreviewJWT'](arg1, arg2);
+}
+
+export function ReconnectTunnel(arg1) {
+  return window['go']['main']['App']['ReconnectTunnel'](arg1);
 }
 
 export function Register(arg1, arg2, arg3) {
@@ -480,6 +488,10 @@ export function ReorderVariables(arg1, arg2) {
 
 export function RestoreHistoryEntry(arg1, arg2) {
   return window['go']['main']['App']['RestoreHistoryEntry'](arg1, arg2);
+}
+
+export function ResyncTunnels() {
+  return window['go']['main']['App']['ResyncTunnels']();
 }
 
 export function RevokeInvitation(arg1) {
@@ -578,6 +590,10 @@ export function SetProjectAccess(arg1, arg2) {
   return window['go']['main']['App']['SetProjectAccess'](arg1, arg2);
 }
 
+export function SetProjectTunnelsPaused(arg1, arg2) {
+  return window['go']['main']['App']['SetProjectTunnelsPaused'](arg1, arg2);
+}
+
 export function SetProxyGlobal(arg1, arg2) {
   return window['go']['main']['App']['SetProxyGlobal'](arg1, arg2);
 }
@@ -630,6 +646,14 @@ export function SetTreeState(arg1, arg2) {
   return window['go']['main']['App']['SetTreeState'](arg1, arg2);
 }
 
+export function SetTunnelPaused(arg1, arg2) {
+  return window['go']['main']['App']['SetTunnelPaused'](arg1, arg2);
+}
+
+export function SetTunnelTarget(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SetTunnelTarget'](arg1, arg2, arg3, arg4);
+}
+
 export function SetVariableKey(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetVariableKey'](arg1, arg2, arg3);
 }
@@ -642,12 +666,20 @@ export function SetVariableValue(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetVariableValue'](arg1, arg2, arg3);
 }
 
+export function SetWebhookMode(arg1, arg2) {
+  return window['go']['main']['App']['SetWebhookMode'](arg1, arg2);
+}
+
 export function SetWebhookOrder(arg1, arg2) {
   return window['go']['main']['App']['SetWebhookOrder'](arg1, arg2);
 }
 
 export function SwitchAuthType(arg1, arg2, arg3) {
   return window['go']['main']['App']['SwitchAuthType'](arg1, arg2, arg3);
+}
+
+export function TunnelStates() {
+  return window['go']['main']['App']['TunnelStates']();
 }
 
 export function UpdateExample(arg1, arg2) {

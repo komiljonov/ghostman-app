@@ -160,7 +160,7 @@ export default function MainScreen(props: Props) {
       onGone: (id) => {
         const tab = t?.tabByKey(`webhook:${id}`);
         if (tab) void t!.close(tab.key);
-        setHookNotice(`Webhook endpoint “${tab?.name || "?"}” no longer exists — its tab was closed.`);
+        setHookNotice(`Tunnel “${tab?.name || "?"}” no longer exists — its tab was closed.`);
         void reloadWebhooks();
       },
     });
