@@ -1,5 +1,5 @@
 // Cascading settings resolution — the one mechanism for every per-node setting
-// (follow_redirects; auth below, without a global level; proxy below, auth-shaped with a global level). The server only stores each node's
+// (follow_redirects; auth below, without a global level; proxy below, auth-shaped with a global level; timeout below). The server only stores each node's
 // value; resolution happens here, purely over the tree store (the folder and
 // request lists already carry the fields) plus the global value: no bridge calls.
 //
@@ -8,7 +8,7 @@
 //   "global"                      → the global value; the walk STOPS (ancestors ignored)
 //   "inherit"                     → ask the next ancestor; past the root → global
 import type { AuthConfig } from "./auth";
-import type { NodeProxy, NodeSettingKey, Tree, TreeNode } from "./tree";
+import type { NodeProxy, NodeSettingKey, NodeTimeout, Tree, TreeNode } from "./tree";
 
 export const INHERIT = "inherit";
 export const GLOBAL = "global";
@@ -185,4 +185,57 @@ export function resolveProxyInTree(tree: Tree, id: string, globalDefault: string
 // What a node would get with "inherit": the chain above it.
 export function resolveProxyParent(tree: Tree, id: string, globalDefault: string, known: (id: string) => boolean): ResolvedProxy | undefined {
   return resolveProxyInTree(tree, id, globalDefault, known, { mode: INHERIT, proxyId: null });
+}
+
+// ---- Timeout: follow_redirects-shaped, the value a number ----
+//
+// Values at each level (a request, then its folders bottom-up):
+//   "custom" + ms in range → that many ms, from that node; stop
+//   "custom" without a valid ms → treated as "inherit"
+//   "global"               → the global default (Settings, seconds); stop
+//   "inherit"              → ask the next ancestor; past the root → the global default
+// The result is the overall deadline of ONE send (the whole redirect chain).
+
+export const TIMEOUT_MIN_MS = 1000;
+export const TIMEOUT_MAX_MS = 600000;
+
+export interface TimeoutLevel {
+  id: string;
+  kind: "request" | "folder";
+  name: string;
+  timeout: NodeTimeout;
+}
+
+export interface ResolvedTimeout {
+  ms: number;
+  source: Source; // global: the Settings default
+}
+
+const validMs = (ms: number | null | undefined): ms is number =>
+  typeof ms === "number" && Number.isInteger(ms) && ms >= TIMEOUT_MIN_MS && ms <= TIMEOUT_MAX_MS;
+
+export function resolveTimeout(node: TimeoutLevel, ancestorsBottomUp: TimeoutLevel[], globalSeconds: number): ResolvedTimeout {
+  const global: ResolvedTimeout = { ms: globalSeconds * 1000, source: { kind: "global" } };
+  for (const level of [node, ...ancestorsBottomUp]) {
+    const { mode, ms } = level.timeout;
+    if (mode === GLOBAL) return global;
+    if (mode === "custom" && validMs(ms)) return { ms, source: { kind: "node", id: level.id, nodeKind: level.kind, name: level.name } };
+    // "inherit", a custom without a value and unknown modes (newer server?) fall through
+  }
+  return global;
+}
+
+const timeoutLevelOf = (n: TreeNode): TimeoutLevel => ({ id: n.id, kind: n.kind, name: n.name, timeout: n.timeout });
+
+// A node's effective timeout from the tree store; `own` replaces its stored value.
+export function resolveTimeoutInTree(tree: Tree, id: string, globalSeconds: number, own?: NodeTimeout): ResolvedTimeout | undefined {
+  const node = tree.requests.get(id) ?? tree.folders.get(id);
+  if (!node) return undefined;
+  const self = timeoutLevelOf(node);
+  return resolveTimeout(own ? { ...self, timeout: own } : self, ancestorFolders(tree, node).map(timeoutLevelOf), globalSeconds);
+}
+
+// What a node would get with "inherit": the chain above it.
+export function resolveTimeoutParent(tree: Tree, id: string, globalSeconds: number): ResolvedTimeout | undefined {
+  return resolveTimeoutInTree(tree, id, globalSeconds, { mode: INHERIT, ms: null });
 }

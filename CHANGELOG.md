@@ -1,8 +1,16 @@
 # Changelog
 
 Every release has a section `## <version> — YYYY-MM-DD`; its text becomes the
-release notes shown in the app (markdown, no HTML). `task new_release` refuses
-a version without one.
+release notes shown in the app (markdown, no HTML). Changes collect under
+`## Unreleased` as they land; `task new_release` turns that section into the
+version's (with today's date) when the version has none yet, and refuses when
+both are missing or empty.
+
+## Unreleased
+
+- **Request timeouts**: set a default in Settings, or override it per folder or request
+  (Settings tab / folder Settings…). The limit covers the whole send, redirects included,
+  and a timed-out request says which limit it hit and where it was set.
 
 ## 1.0.0 — 2026-12-04
 

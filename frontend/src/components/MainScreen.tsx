@@ -24,6 +24,8 @@ import { effectiveAuthOf } from "../auth";
 import { currentTree } from "../treeStore";
 import { scriptChain } from "../scriptChain";
 import { effectiveProxy } from "../proxySettings";
+import { effectiveTimeout, errorSource } from "../timeoutSettings";
+import { timeoutDefault } from "../timeoutDefault";
 import { loadProxies, proxies, proxiesLoaded, proxyGlobal, reloadProxies } from "../proxyStore";
 import ProxyView from "./ProxyView";
 import SidebarResizer from "./SidebarResizer";
@@ -91,6 +93,11 @@ export default function MainScreen(props: Props) {
       scriptFolders: (requestId) => scriptChain(currentTree(), requestId),
       // Cascading proxy: the tree store + the project's proxies + the global default.
       proxy: (requestId) => effectiveProxy(currentTree(), requestId, proxyGlobal(), proxies()).proxyId,
+      // Cascading timeout: the tree store + the global default (Settings).
+      timeout: (requestId) => {
+        const r = effectiveTimeout(currentTree(), requestId, timeoutDefault());
+        return { ms: r.ms, source: errorSource(r.source) };
+      },
       // Cascading auth: the tab's own draft config, then its folders (tree store).
       auth: (requestId, own) => effectiveAuthOf(currentTree(), requestId, own),
     });

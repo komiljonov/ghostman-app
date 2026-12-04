@@ -14,6 +14,7 @@ import RequestHistoryPanel from "./RequestHistoryPanel";
 import AuthEditor from "./AuthEditor";
 import { effectiveAuthOf, modeOptions, overridesSomething } from "../auth";
 import { ownProxy, proxyOverrides } from "../proxySettings";
+import { ownTimeout, timeoutOverrides } from "../timeoutSettings";
 import { proxies } from "../proxyStore";
 import { ownFollow } from "../requestSettings";
 import { currentTree } from "../treeStore";
@@ -89,7 +90,8 @@ export default function RequestEditor(props: Props) {
   // One rule for the sub-tab dots: the request sets something itself.
   const overrides = () => {
     const o = overridesSomething({ authType: props.tab.draft.auth.type, follow: ownFollow(currentTree(), props.tab.id) });
-    return { ...o, settings: o.settings || proxyOverrides(ownProxy(currentTree(), props.tab.id), proxies()) };
+    return { ...o, settings: o.settings || proxyOverrides(ownProxy(currentTree(), props.tab.id), proxies())
+      || timeoutOverrides(ownTimeout(currentTree(), props.tab.id)) };
   };
 
   const sections = [

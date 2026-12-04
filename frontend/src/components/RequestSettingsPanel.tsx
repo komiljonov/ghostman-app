@@ -1,8 +1,10 @@
 import { createEffect, createSignal, For } from "solid-js";
-import { SetRequestFollowRedirects, SetRequestProxy } from "../../wailsjs/go/main/App";
+import { SetRequestFollowRedirects, SetRequestProxy, SetRequestTimeout } from "../../wailsjs/go/main/App";
 import { ownProxy } from "../proxySettings";
-import type { NodeProxy } from "../tree";
+import type { NodeProxy, NodeTimeout } from "../tree";
 import ProxySettingRow from "./ProxySettingRow";
+import TimeoutSettingRow from "./TimeoutSettingRow";
+import { ownTimeout, sameTimeout } from "../timeoutSettings";
 import { handleProblem } from "../authStore";
 import { redirectDefault } from "../redirectDefault";
 import { followOptions, FollowValue, ownFollow, resolveFollow, saveFollow } from "../requestSettings";
@@ -58,6 +60,25 @@ export default function RequestSettingsPanel(props: Props) {
     if (p && sameProxy(ownProxy(currentTree(), props.requestId), p)) setProxyPending(undefined);
   });
 
+  // Timeout: saved at once (its own PATCH), then the tree is re-fetched.
+  const [timeoutPending, setTimeoutPending] = createSignal<NodeTimeout>();
+  const [timeoutError, setTimeoutError] = createSignal<string>();
+  const timeoutValue = () => timeoutPending() ?? ownTimeout(currentTree(), props.requestId);
+  const chooseTimeout = async (next: NodeTimeout) => {
+    if (sameTimeout(next, ownTimeout(currentTree(), props.requestId))) return;
+    setTimeoutPending(next);
+    setTimeoutError(undefined);
+    const r = await SetRequestTimeout(props.requestId, next.mode, next.ms ?? 0);
+    handleProblem(r.error);
+    setTimeoutError(r.error?.message);
+    if (r.error) setTimeoutPending(undefined);
+    else void requestTreeReload();
+  };
+  createEffect(() => {
+    const p = timeoutPending();
+    if (p && sameTimeout(ownTimeout(currentTree(), props.requestId), p)) setTimeoutPending(undefined);
+  });
+
   return (
     <div class="request-settings">
       <fieldset class="request-setting">
@@ -81,6 +102,8 @@ export default function RequestSettingsPanel(props: Props) {
         </p>
         <FormError message={error()} />
       </fieldset>
+      <TimeoutSettingRow nodeId={props.requestId} value={timeoutValue()} onChange={(t) => void chooseTimeout(t)} radioName="request-timeout" />
+      <FormError message={timeoutError()} />
       <ProxySettingRow nodeId={props.requestId} value={proxyValue()} onChange={(p) => void chooseProxy(p)} radioName="request-proxy" />
       <FormError message={proxyError()} />
     </div>

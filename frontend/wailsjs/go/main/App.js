@@ -270,6 +270,10 @@ export function GetRequest(arg1) {
   return window['go']['main']['App']['GetRequest'](arg1);
 }
 
+export function GetRequestTimeoutDefault() {
+  return window['go']['main']['App']['GetRequestTimeoutDefault']();
+}
+
 export function GetScriptAPIDocs() {
   return window['go']['main']['App']['GetScriptAPIDocs']();
 }
@@ -632,6 +636,14 @@ export function SetRequestFollowRedirects(arg1, arg2) {
 
 export function SetRequestProxy(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetRequestProxy'](arg1, arg2, arg3);
+}
+
+export function SetRequestTimeout(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetRequestTimeout'](arg1, arg2, arg3);
+}
+
+export function SetRequestTimeoutDefault(arg1) {
+  return window['go']['main']['App']['SetRequestTimeoutDefault'](arg1);
 }
 
 export function SetResponseWrap(arg1) {

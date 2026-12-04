@@ -143,6 +143,9 @@ export interface TabsHooks {
   scriptFolders: (requestId: string) => ScriptFolder[];
   // The proxy the cascade resolves to for a request (null = direct; proxySettings.ts).
   proxy: (requestId: string) => string | null;
+  // The overall deadline the cascade resolves to, and its source as Go's error
+  // names it ("set on folder 'x'"; timeoutSettings.ts).
+  timeout: (requestId: string) => { ms: number; source: string };
 }
 
 export type TabsController = ReturnType<typeof createTabsController>;
@@ -213,13 +216,14 @@ export function createTabsController(projectId: string, hooks: TabsHooks) {
     });
 
   // A send's options from the cascades (follow redirects, auth, folder scripts,
-  // proxy): Send and the code generator use the same.
+  // proxy, timeout): Send and the code generator use the same.
   const sendOptions = (id: string, ownAuth: AuthConfig, name: string) => {
     const auth = hooks.auth(id, ownAuth);
+    const timeout = hooks.timeout(id);
     return main.SendOptions.createFrom({
       follow_redirects: hooks.followRedirects(id), request_name: name,
       auth: auth.config, auth_source: sourceLabel(auth.source), folders: hooks.scriptFolders(id),
-      proxy_id: hooks.proxy(id) ?? "",
+      proxy_id: hooks.proxy(id) ?? "", timeout_ms: timeout.ms, timeout_source: timeout.source,
     });
   };
 

@@ -54,6 +54,50 @@ func ChangelogSection(text, version string) (string, error) {
 	return notes, nil
 }
 
+// unreleasedHeading matches the "## Unreleased" section that collects entries
+// between releases.
+var unreleasedHeading = regexp.MustCompile(`(?i)^##\s+unreleased\s*$`)
+
+// PromoteUnreleased turns the "## Unreleased" section into the section of
+// version: its heading becomes "## <version> — <date>" and a fresh, empty
+// "## Unreleased" goes above it. It returns the new text and the new heading;
+// an error when there is no "## Unreleased" or it has no entries.
+func PromoteUnreleased(text, version, date string) (string, string, error) {
+	lines := strings.Split(text, "\n")
+	at := -1
+	for i, l := range lines {
+		if unreleasedHeading.MatchString(strings.TrimRight(l, "\r")) {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		return "", "", fmt.Errorf("CHANGELOG.md has no section for %s and no \"## Unreleased\" section to turn into one", version)
+	}
+	empty := true
+	for _, l := range lines[at+1:] {
+		if strings.HasPrefix(l, "## ") {
+			break
+		}
+		if strings.TrimSpace(l) != "" {
+			empty = false
+			break
+		}
+	}
+	if empty {
+		return "", "", fmt.Errorf("CHANGELOG.md has no section for %s and \"## Unreleased\" has no entries — add the release notes there first", version)
+	}
+	heading := "## " + version + " — " + date
+	cr := ""
+	if strings.HasSuffix(lines[at], "\r") {
+		cr = "\r"
+	}
+	out := append([]string{}, lines[:at]...)
+	out = append(out, "## Unreleased"+cr, cr, heading+cr)
+	out = append(out, lines[at+1:]...)
+	return strings.Join(out, "\n"), heading, nil
+}
+
 // ---- assets ----
 
 // Asset is one binary to publish.

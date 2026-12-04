@@ -2,8 +2,9 @@ import { createSignal, For, Show } from "solid-js";
 import { SaveFolderSettings } from "../../wailsjs/go/main/App";
 import { api, main } from "../../wailsjs/go/models";
 import { handleProblem } from "../authStore";
-import type { NodeProxy } from "../tree";
+import type { NodeProxy, NodeTimeout } from "../tree";
 import ProxySettingRow from "./ProxySettingRow";
+import TimeoutSettingRow from "./TimeoutSettingRow";
 import { AuthConfig, modeOptions } from "../auth";
 import { redirectDefault } from "../redirectDefault";
 import { followOptions, FollowValue, ownFollow } from "../requestSettings";
@@ -21,7 +22,7 @@ interface Props {
 }
 
 // Folder → "Settings…": the folder's cascading settings (shared with the team on
-// the server): Auth and Follow redirects — "Inherit" names where the value comes
+// the server): Auth, Follow redirects, Timeout and Proxy — "Inherit" names where the value comes
 // from above this folder — and its pre/post scripts (they run around every send
 // inside, outer folders first; they do not inherit). Save sends ONE PATCH with
 // what changed (built in Go).
@@ -37,6 +38,9 @@ export default function FolderSettingsModal(props: Props) {
   const [auth, setAuth] = createSignal<AuthConfig>({ ...storedAuth });
   const storedProxy: NodeProxy = { ...(folder()?.proxy ?? { mode: "inherit", proxyId: null }) };
   const [proxy, setProxy] = createSignal<NodeProxy>({ ...storedProxy });
+  const storedTimeout: NodeTimeout = { ...(folder()?.timeout ?? { mode: "inherit", ms: null }) };
+  const [timeout, setTimeout_] = createSignal<NodeTimeout>({ ...storedTimeout });
+  const wireTimeout = (t: NodeTimeout) => api.NodeTimeout.createFrom({ mode: t.mode, timeout_ms: t.mode === "custom" ? t.ms : null });
   const wireProxy = (p: NodeProxy) => api.NodeProxy.createFrom({ mode: p.mode, proxy_id: p.mode === "proxy" ? p.proxyId : null });
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal<string>();
@@ -48,9 +52,9 @@ export default function FolderSettingsModal(props: Props) {
     setPending(true);
     const result = await SaveFolderSettings(props.folderId,
       main.FolderSettingsInput.createFrom({ follow_redirects: storedFollow, auth: api.Auth.createFrom(storedAuth),
-        pre_script: storedPre, post_script: storedPost, proxy: wireProxy(storedProxy) }),
+        pre_script: storedPre, post_script: storedPost, proxy: wireProxy(storedProxy), timeout: wireTimeout(storedTimeout) }),
       main.FolderSettingsInput.createFrom({ follow_redirects: choice(), auth: api.Auth.createFrom(auth()),
-        pre_script: pre(), post_script: post(), proxy: wireProxy(proxy()) }));
+        pre_script: pre(), post_script: post(), proxy: wireProxy(proxy()), timeout: wireTimeout(timeout()) }));
     handleProblem(result.error);
     if (result.error) {
       setPending(false);
@@ -88,6 +92,7 @@ export default function FolderSettingsModal(props: Props) {
             Applies to everything in this folder that inherits. Saved on the server for everyone on the project.
           </p>
         </fieldset>
+        <TimeoutSettingRow nodeId={props.folderId} value={timeout()} onChange={setTimeout_} radioName={`folder-timeout-${props.folderId}`} />
         <ProxySettingRow nodeId={props.folderId} value={proxy()} onChange={setProxy} radioName={`folder-proxy-${props.folderId}`} />
         <details class="request-setting folder-scripts" open={!!(storedPre.trim() || storedPost.trim())}>
           <summary>

@@ -148,6 +148,12 @@ type SendOptions struct {
 	// ProxyID is the proxy the cascade resolved to ("" = direct; the UI resolves
 	// it, settingsResolver.resolveProxy). Go loads it and adds the local password.
 	ProxyID string `json:"proxy_id"`
+	// TimeoutMs is the send's overall deadline the cascade resolved to (request →
+	// folders → the global default; settingsResolver.resolveTimeout), and
+	// TimeoutSource where it came from, for the error ("set on folder 'x'",
+	// "set on this request", "global default"). Out of range = the engine default.
+	TimeoutMs     int64  `json:"timeout_ms"`
+	TimeoutSource string `json:"timeout_source"`
 }
 
 // engineAuth converts the effective config for the engine (nil = nothing to add).
@@ -282,7 +288,8 @@ func (a *App) SendRequest(projectID, requestID string, draft api.RequestDraft, o
 	if a.store != nil {
 		bodyCap = historyBodyCap(a.store.HistoryLimits(a.ctx))
 	}
-	resp, err := a.engine.Send(ctx, spec, engine.SendOptions{FollowRedirects: opts.FollowRedirects, FullBodyCap: bodyCap, Proxy: sendProxy})
+	resp, err := a.engine.Send(ctx, spec, engine.SendOptions{FollowRedirects: opts.FollowRedirects, FullBodyCap: bodyCap, Proxy: sendProxy,
+		Timeout: sendTimeout(opts.TimeoutMs), TimeoutSource: opts.TimeoutSource})
 
 	// Post-scripts see the response; a failing one is reported in the console and
 	// never hides the response. Without a response (the send failed) they are skipped.
