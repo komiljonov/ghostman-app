@@ -1048,6 +1048,8 @@ frontend/                Vite + Solid + TS
 ## Workflow
 
 - `task dev` / `task build` / `task test` / `task lint` / `task frontend:check`
+- CI: `.github/workflows/test.yml` runs the same (Linux, `-tags webkit2_41`, frontend built first for the embed) on
+  every push / PR to main; README badges: latest release, release date, release workflow, tests.
 - Release: CHANGELOG.md section (or entries under "## Unreleased", promoted by the release), then
   `task new_release VERSION=x.y.z` (README "Releasing"); `task build VERSION=x.y.z` versions a local build
   (unversioned = `dev`).

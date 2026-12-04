@@ -1,5 +1,10 @@
 # Ghostman
 
+[![Latest release](https://img.shields.io/github/v/release/komiljonov/ghostman-app?label=release&sort=semver)](https://github.com/komiljonov/ghostman-app/releases/latest)
+[![Release date](https://img.shields.io/github/release-date/komiljonov/ghostman-app?label=released)](https://github.com/komiljonov/ghostman-app/releases)
+[![Release build](https://github.com/komiljonov/ghostman-app/actions/workflows/release.yml/badge.svg)](https://github.com/komiljonov/ghostman-app/actions/workflows/release.yml)
+[![Tests](https://github.com/komiljonov/ghostman-app/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/komiljonov/ghostman-app/actions/workflows/test.yml)
+
 A lightweight, fast API client (Postman alternative). This repository is the desktop app,
 built with [Wails v2](https://wails.io) (Go backend + SolidJS/TypeScript frontend).
 

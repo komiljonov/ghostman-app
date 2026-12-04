@@ -8,7 +8,7 @@ name: tests
 
 on:
   push:
-    branches: [main, ci/tests-badges]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
