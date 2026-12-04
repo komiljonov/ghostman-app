@@ -8,6 +8,8 @@ both are missing or empty.
 
 ## Unreleased
 
+## 1.0.1 — 2026-12-04
+
 - **Request timeouts**: set a default in Settings, or override it per folder or request
   (Settings tab / folder Settings…). The limit covers the whole send, redirects included,
   and a timed-out request says which limit it hit and where it was set.
