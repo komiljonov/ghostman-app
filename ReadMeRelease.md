@@ -3,7 +3,7 @@
 The short version:
 
 ```sh
-# 1. write the notes in CHANGELOG.md, commit, push to main
+# 1. the notes are under "## Unreleased" in CHANGELOG.md (on main, pushed)
 # 2. check, then release
 task new_release VERSION=1.1.0 DRY_RUN=1
 task new_release VERSION=1.1.0
@@ -25,31 +25,26 @@ It must be greater than the latest published version. Usual meaning:
 - `1.1.0`: new features
 - `2.0.0`: breaking changes (old data or servers no longer work)
 
-### 2. Write the release notes
+### 2. Check the release notes
 
-Add a section at the top of `CHANGELOG.md`, below the intro text, newest first:
+Every change users can see adds a line under `## Unreleased` at the top of `CHANGELOG.md` when it
+lands, so the notes are usually already written:
 
 ```markdown
-## 1.1.0 — 2026-12-20
+## Unreleased
 
 - **Cookies**: responses' cookies are kept per environment.
 - Faster startup on large projects.
 - Fixed: the timing panel showed "—" for reused connections.
 ```
 
-- The heading must be exactly `## <version> — <date>` (an em dash `—`).
-- The text under it becomes the release notes: in the app's update popup, in Settings → About →
+- The text becomes the release notes: in the app's update popup, in Settings → About →
   Release notes, and on the GitHub Release. Markdown works; HTML is stripped.
 - Write for users, not for developers.
 
-Commit it to `main` and push:
-
-```sh
-git checkout main
-git add CHANGELOG.md
-git commit -m "Changelog for 1.1.0"
-git push
-```
+Edit them if needed, commit to `main` and push. The release renames `## Unreleased` to
+`## 1.1.0 — <today>` for you (step 4). You can also write the section yourself:
+`## 1.1.0 — 2026-12-20` (exactly that form, an em dash `—`); a section that exists is used as is.
 
 ### 3. Dry run
 
@@ -64,9 +59,13 @@ Release 1.1.0 — checks:
   [ok  ] clean working tree
   [ok  ] on main, up to date with origin
   [ok  ] newer than the latest published (1.0.0)
-  [ok  ] CHANGELOG.md has a section for 1.1.0
-DRY RUN — would create and push tag v1.1.0.
+  [ok  ] CHANGELOG.md: "## Unreleased" becomes "## 1.1.0 — 2026-12-20"
+DRY RUN — would rename "## Unreleased" to "## 1.1.0 — 2026-12-20" in CHANGELOG.md (a fresh empty "## Unreleased" above it),
+  commit it as "release 1.1.0" and push main, then create and push tag v1.1.0.
 ```
+
+(With your own `## 1.1.0` section the line reads `CHANGELOG.md has a section for 1.1.0` and
+only the tag is mentioned.)
 
 If any line says `FAIL`, fix that first. Common fixes:
 
@@ -75,7 +74,7 @@ If any line says `FAIL`, fix that first. Common fixes:
 | clean working tree | commit or stash your changes |
 | on main, up to date with origin | `git checkout main && git pull` (and push anything you committed) |
 | newer than the latest published | pick a higher version |
-| CHANGELOG.md has a section | add the `## 1.1.0 — date` section (step 2), commit, push |
+| CHANGELOG.md has no section … and "## Unreleased" has no entries | add the notes under `## Unreleased` (step 2), commit, push |
 
 ### 4. Release
 
@@ -83,7 +82,8 @@ If any line says `FAIL`, fix that first. Common fixes:
 task new_release VERSION=1.1.0
 ```
 
-It runs the same checks, then creates the tag `v1.1.0`, pushes it, and prints the Actions link.
+It runs the same checks, renames `## Unreleased` (if needed) and commits + pushes that as
+"release 1.1.0", then creates the tag `v1.1.0`, pushes it, and prints the Actions link.
 The tag starts the `release` workflow. Nothing else to do; never create `v*` tags by hand.
 
 ### 5. Watch it

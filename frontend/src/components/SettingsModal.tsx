@@ -9,6 +9,8 @@ import { asPref } from "../theme";
 import { redirectDefault, setRedirectDefault } from "../redirectDefault";
 import { chooseGlobalProxy, proxies, proxiesLoaded, proxyGlobal } from "../proxyStore";
 import { globalChoice } from "../proxySettings";
+import { setTimeoutDefault, timeoutDefault } from "../timeoutDefault";
+import { parseSeconds, TIMEOUT_MAX_SECONDS, TIMEOUT_MIN_SECONDS } from "../timeoutSettings";
 
 interface Props {
   onClose: () => void;
@@ -19,6 +21,21 @@ export default function SettingsModal(props: Props) {
   const [proxyError, setProxyError] = createSignal<string>();
   const [themeError, setThemeError] = createSignal<string>();
   const [redirectError, setRedirectError] = createSignal<string>();
+  const [timeoutText, setTimeoutText] = createSignal(String(timeoutDefault()));
+  const [timeoutError, setTimeoutError] = createSignal<string>();
+  // Applied on Enter / blur, like the other settings here (right away, local).
+  const commitTimeout = () => {
+    const r = parseSeconds(timeoutText());
+    if ("error" in r) {
+      setTimeoutError(`${r.error} — not saved.`);
+      return;
+    }
+    setTimeoutError(undefined);
+    void setTimeoutDefault(r.seconds).then((err) => {
+      setTimeoutError(err?.message);
+      if (err) setTimeoutText(String(timeoutDefault()));
+    });
+  };
   const [original, setOriginal] = createSignal("");
   const [url, setUrl] = createSignal("");
   const [confirming, setConfirming] = createSignal(false);
@@ -92,6 +109,19 @@ export default function SettingsModal(props: Props) {
           On this machine only; applies right away.
         </p>
         <FormError message={redirectError()} />
+        <label class="field">
+          <span>Default request timeout (seconds)</span>
+          <input type="number" aria-label="Default request timeout in seconds" class="settings-number"
+            min={TIMEOUT_MIN_SECONDS} max={TIMEOUT_MAX_SECONDS} step={1} value={timeoutText()}
+            onInput={(e) => setTimeoutText(e.currentTarget.value)}
+            onChange={commitTimeout}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitTimeout(); } }} />
+        </label>
+        <p class="settings-hint">
+          {TIMEOUT_MIN_SECONDS}–{TIMEOUT_MAX_SECONDS}. The deadline for a whole send, redirects included, for requests and
+          folders set to “Use global” and wherever “Inherit” reaches the top. On this machine only; applies right away.
+        </p>
+        <FormError message={timeoutError()} />
         <label class="field">
           <span>Proxy (global default for this project)</span>
           <select aria-label="Global proxy" disabled={!proxiesLoaded()}

@@ -64,11 +64,12 @@ func invalidAuth() *session.Problem {
 // FolderSettingsInput is what the folder Settings… modal edits (the saved values
 // and the edited ones are both sent, so the PATCH holds only what changed).
 type FolderSettingsInput struct {
-	FollowRedirects string        `json:"follow_redirects"`
-	Auth            api.Auth      `json:"auth"`
-	PreScript       string        `json:"pre_script"`
-	PostScript      string        `json:"post_script"`
-	Proxy           api.NodeProxy `json:"proxy"`
+	FollowRedirects string          `json:"follow_redirects"`
+	Auth            api.Auth        `json:"auth"`
+	PreScript       string          `json:"pre_script"`
+	PostScript      string          `json:"post_script"`
+	Proxy           api.NodeProxy   `json:"proxy"`
+	Timeout         api.NodeTimeout `json:"timeout"`
 }
 
 func (a *App) SaveFolderSettings(id string, saved, next FolderSettingsInput) FolderResult {
@@ -96,7 +97,14 @@ func (a *App) SaveFolderSettings(id string, saved, next FolderSettingsInput) Fol
 	if !sameNodeProxy(api.NormalizeNodeProxy(saved.Proxy), nextProxy) {
 		patch = patch.WithProxy(nextProxy)
 	}
-	if patch.FollowRedirects == nil && patch.Auth == nil && patch.PreScript == nil && patch.PostScript == nil && patch.Proxy == nil {
+	nextTimeout := api.NormalizeNodeTimeout(next.Timeout)
+	if !api.ValidNodeTimeout(nextTimeout) {
+		return FolderResult{Error: invalidTimeout(fmt.Sprintf("a custom timeout must be %d to %d seconds", TimeoutMinSeconds, TimeoutMaxSeconds))}
+	}
+	if !api.SameNodeTimeout(saved.Timeout, nextTimeout) {
+		patch = patch.WithTimeout(nextTimeout)
+	}
+	if patch.FollowRedirects == nil && patch.Auth == nil && patch.PreScript == nil && patch.PostScript == nil && patch.Proxy == nil && patch.Timeout == nil {
 		return FolderResult{}
 	}
 	v, p := call(a, func(ctx context.Context, c *api.APIClient) (api.FolderDetail, error) {

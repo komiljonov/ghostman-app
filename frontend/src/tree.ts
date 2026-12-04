@@ -21,6 +21,22 @@ export interface ProxyInput {
 
 export const nodeProxy = (p: ProxyInput | undefined): NodeProxy => ({ mode: p?.mode || "inherit", proxyId: p?.proxy_id ?? null });
 
+// The cascading request timeout as stored (settingsResolver.resolveTimeout).
+export interface NodeTimeout {
+  mode: string; // inherit | global | custom
+  ms: number | null; // with mode "custom"
+}
+
+export interface TimeoutInput {
+  mode?: string;
+  timeout_ms?: number | null;
+}
+
+export const nodeTimeout = (t: TimeoutInput | undefined): NodeTimeout => {
+  const mode = t?.mode === "global" || t?.mode === "custom" ? t.mode : "inherit";
+  return { mode, ms: mode === "custom" ? t?.timeout_ms ?? null : null };
+};
+
 export interface FolderInput {
   id: string;
   parent_id?: string | null; // null/undefined = project root
@@ -31,6 +47,7 @@ export interface FolderInput {
   pre_script?: string; // scripts accumulate outer → inner (scriptChain.ts)
   post_script?: string;
   proxy?: ProxyInput;
+  timeout?: TimeoutInput;
 }
 
 export interface RequestInput {
@@ -43,6 +60,7 @@ export interface RequestInput {
   follow_redirects?: string;
   auth?: AuthInput;
   proxy?: ProxyInput;
+  timeout?: TimeoutInput;
   example_count?: number; // saved response examples (the tree's chevron for > 0)
 }
 
@@ -57,6 +75,7 @@ export interface FolderNode {
   preScript: string; // run around every send inside this folder (scriptChain.ts)
   postScript: string;
   proxy: NodeProxy;
+  timeout: NodeTimeout;
   children: TreeNode[]; // folders first, then requests, each by sort_order
 }
 
@@ -71,6 +90,7 @@ export interface RequestNode {
   settings: NodeSettings;
   auth: AuthConfig;
   proxy: NodeProxy;
+  timeout: NodeTimeout;
   exampleCount: number; // as listed; examplesStore has the latest known count
 }
 
@@ -103,7 +123,7 @@ export function buildTree(
     folders.set(f.id, {
       kind: "folder", id: f.id, parentId: f.parent_id ?? null, name: f.name, sortOrder: f.sort_order,
       settings: nodeSettings(f), auth: normalizeAuth(f.auth), preScript: f.pre_script ?? "", postScript: f.post_script ?? "",
-      proxy: nodeProxy(f.proxy), children: [],
+      proxy: nodeProxy(f.proxy), timeout: nodeTimeout(f.timeout), children: [],
     });
   }
 
@@ -152,7 +172,7 @@ export function buildTree(
   for (const r of requestList) {
     const node: RequestNode = {
       kind: "request", id: r.id, folderId: r.folder_id ?? null, name: r.name, method: r.method, url: r.url, sortOrder: r.sort_order,
-      settings: nodeSettings(r), auth: normalizeAuth(r.auth), proxy: nodeProxy(r.proxy), exampleCount: r.example_count ?? 0,
+      settings: nodeSettings(r), auth: normalizeAuth(r.auth), proxy: nodeProxy(r.proxy), timeout: nodeTimeout(r.timeout), exampleCount: r.example_count ?? 0,
     };
     requests.set(r.id, node);
     place(node, node.folderId, "request");

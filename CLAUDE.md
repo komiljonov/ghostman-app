@@ -876,6 +876,23 @@ Postman-style shell, logged in:
   "new"); later rows prepend (≤ 500 kept): at the list's top they just appear, scrolled away the reader's
   row stays put (`overflow-anchor`) and an "N new ↑" chip scrolls to the top; while the tab is not its
   group's active tab the count is "unseen" (tab badge + panel row badge), cleared when it is shown.
+- **Request timeouts** (a cascading setting WITH a global level; Go: `internal/api/timeout.go`, bound `timeouts.go`,
+  engine `SendOptions.Timeout` / `TimeoutSource`; UI: `TimeoutSettingRow`, rules `src/timeoutSettings.ts` +
+  `resolveTimeout` in `src/settingsResolver.ts` (both tested), global store `src/timeoutDefault.ts`). Requests and
+  folders store `timeout` = {mode inherit | global | custom, timeout_ms (custom only, 1000–600000)} **on the
+  server** (lists + GET). Global default local: settings `request_timeout_seconds` (1–600, default 30;
+  `GetRequestTimeoutDefault` / `SetRequestTimeoutDefault`, Settings modal "Default request timeout (seconds)").
+  **Resolver**: custom (valid ms) → that value from that node, stop; global → the global value, stop; inherit (and
+  custom without a value, unknown modes) → next folder; past the root → global. UI row (request Settings tab —
+  saved at once via `SetRequestTimeout`, then the tree re-fetch — and the folder Settings… modal — in its ONE PATCH,
+  `FolderSettingsInput.timeout`): Inherit "— currently: 5s (from folder ‘slow-reports’)" / "30s (global)" · Use
+  global "— currently: 30s" · Custom + whole seconds (1–600, committed on Enter / blur; invalid → not saved + why);
+  the Settings sub-tab dot includes it (`timeoutOverrides`). **Send**: TS passes `SendOptions.timeout_ms` + its
+  source in Go's words (`errorSource`: "set on this request" / "set on folder 'X'" / "global default"); the
+  engine's ONE `context.WithTimeout` per send is the OVERALL deadline (the whole redirect chain; no per-hop
+  transport timeout), fixed when the send starts (later setting changes don't touch sends in flight); the error
+  "request timed out after 5s (set on folder 'slow-reports')"; the failed hop keeps its phase in the timing panel.
+  Separate on purpose: scripts' 2 s budgets, tunnel replays' 10 s. Code generation uses the resolved value.
 - **Proxies** (Go: `internal/api/proxies.go`, bound `proxies.go`, engine `internal/engine/proxy.go`, fixture
   `internal/testproxy` + `tools/testproxy`; UI: `ProxiesSection` / `ProxyView` / `ProxySettingRow`,
   rules in `src/proxySettings.ts` + `resolveProxy` in `src/settingsResolver.ts`, both unit tested; state
@@ -937,7 +954,9 @@ Postman-style shell, logged in:
   version, Check for updates (inline result), auto-check toggle, Release notes. Tab kind `changelog` (persisted
   like env tabs; `ListReleases`: every release, installed / yanked marked). **Publishing**: `CHANGELOG.md`
   sections `## X.Y.Z — YYYY-MM-DD` are the notes; `task new_release VERSION=x.y.z` (refusal matrix: clean, on main,
-  not behind origin, semver, > latest published, changelog section; then tag `v<VERSION>` + push → CI
+  not behind origin, semver, > latest published, changelog section — none for VERSION but entries under
+  `## Unreleased` → that heading becomes `## <VERSION> — <today>` under a fresh empty `## Unreleased`, committed
+  "release <VERSION>" and main pushed BEFORE the tag; `DRY_RUN=1` prints that rename; then tag `v<VERSION>` + push → CI
   `.github/workflows/release.yml`; `LOCAL=1` builds + publishes this OS here; `DRY_RUN=1` checks only);
   `cmd/release --ci` signs `ghostman-<os>-<arch>[.exe]` with `GHOSTMAN_SIGNING_KEY` and uploads them in ONE
   multipart call with `GHOSTMAN_RELEASE_TOKEN`, add-only (existing assets skipped). **CI**: jobs version → build
@@ -1029,8 +1048,10 @@ frontend/                Vite + Solid + TS
 ## Workflow
 
 - `task dev` / `task build` / `task test` / `task lint` / `task frontend:check`
-- Release: CHANGELOG.md section, then `task new_release VERSION=x.y.z` (README "Releasing"); `task build VERSION=x.y.z`
-  versions a local build (unversioned = `dev`).
+- Release: CHANGELOG.md section (or entries under "## Unreleased", promoted by the release), then
+  `task new_release VERSION=x.y.z` (README "Releasing"); `task build VERSION=x.y.z` versions a local build
+  (unversioned = `dev`).
+- Every session that changes what users see or do adds a line under '## Unreleased' in CHANGELOG.md, in user-facing words. Internal refactors, tests and docs need no entry.
 - Linux binary: `task build:linux` (Docker, any host — Wails v2 cannot cross-compile to Linux;
   `build/linux/Dockerfile`, WebKitGTK 4.1 via `-tags webkit2_41`) or `task build:linux:native`.
 - After changing SQL in `migrations/` or `queries/`: `task sqlc` (never edit generated `*.sql.go`).
@@ -1051,7 +1072,7 @@ frontend/                Vite + Solid + TS
   dynamic/generated variables.
 - Proxies: PAC files, per-proxy TLS options, a "test connection" button, proxy for the Ghostman server
   connection itself.
-- More cascading settings through the same resolver (timeout, TLS / insecure);
+- More cascading settings through the same resolver (TLS / insecure);
   the Settings sub-tab and the folder Settings… modal are their home. Auth: OAuth 2.0, digest;
   JWT: RS* / ES* (key files), custom header claims, Postman jwt auth import (still → inherit).
 - Examples: jq filter in the example view, examples as mock responses / in docs, examples on folders.

@@ -236,6 +236,16 @@ type RepoState struct {
 	Latest         string // newest published ("" = none)
 	LatestErr      error
 	ChangelogError error
+	// Promote is set when CHANGELOG.md has no section for Version but
+	// "## Unreleased" has entries: the release renames that section first.
+	Promote *Promotion
+}
+
+// Promotion is the CHANGELOG.md rewrite "## Unreleased" → "## <version> — <date>".
+type Promotion struct {
+	Path    string
+	Text    string // the whole new file
+	Heading string // "## 1.4.0 — 2026-12-04"
 }
 
 // TagProblems are the reasons not to tag (empty = go).
@@ -285,10 +295,19 @@ func gatherState(ctx context.Context, s Server, o options) RepoState {
 	if err != nil {
 		st.ChangelogError = fmt.Errorf("could not read %s", o.changelog)
 	} else if _, err := ChangelogSection(string(changelog), o.version); err != nil {
-		st.ChangelogError = err
+		// No section for the version: the "## Unreleased" entries become it.
+		text, heading, perr := PromoteUnreleased(string(changelog), o.version, today())
+		if perr != nil {
+			st.ChangelogError = perr
+		} else {
+			st.Promote = &Promotion{Path: o.changelog, Text: text, Heading: heading}
+		}
 	}
 	return st
 }
+
+// today is replaced in tests.
+var today = func() string { return time.Now().Format(time.DateOnly) }
 
 // ActionsURL turns the origin remote into its GitHub Actions page.
 func ActionsURL(remote string) string {
@@ -326,18 +345,32 @@ func tag(ctx context.Context, s Server, o options, out io.Writer) error {
 		latest = "none"
 	}
 	check(st.LatestErr == nil && (st.Latest == "" || updater.IsNewer(o.version, st.Latest)), "newer than the latest published ("+latest+")")
-	check(st.ChangelogError == nil, "CHANGELOG.md has a section for "+o.version)
+	if st.Promote != nil {
+		check(true, fmt.Sprintf("CHANGELOG.md: \"## Unreleased\" becomes %q", st.Promote.Heading))
+	} else {
+		check(st.ChangelogError == nil, "CHANGELOG.md has a section for "+o.version)
+	}
 	if len(problems) > 0 {
 		return fmt.Errorf("not releasing:\n  - %s", strings.Join(problems, "\n  - "))
 	}
 	remote, _ := gitRun("remote", "get-url", "origin")
 	if o.dryRun {
-		fmt.Fprintf(out, "DRY RUN — would create and push tag v%s", o.version)
+		if st.Promote != nil {
+			fmt.Fprintf(out, "DRY RUN — would rename \"## Unreleased\" to %q in %s (a fresh empty \"## Unreleased\" above it),\n", st.Promote.Heading, st.Promote.Path)
+			fmt.Fprintf(out, "  commit it as \"release %s\" and push main, then create and push tag v%s", o.version, o.version)
+		} else {
+			fmt.Fprintf(out, "DRY RUN — would create and push tag v%s", o.version)
+		}
 		if o.local {
 			fmt.Fprintf(out, ", then build and publish this OS locally")
 		}
 		fmt.Fprintln(out, ".")
 		return nil
+	}
+	if st.Promote != nil {
+		if err := promote(st.Promote, o.version, out); err != nil {
+			return err
+		}
 	}
 	if _, err := gitRun("tag", "-a", "v"+o.version, "-m", "Ghostman "+o.version); err != nil {
 		return fmt.Errorf("git tag failed: %w", err)
@@ -353,6 +386,25 @@ func tag(ctx context.Context, s Server, o options, out io.Writer) error {
 	if u := ActionsURL(remote); u != "" {
 		fmt.Fprintln(out, "CI builds and publishes it:", u)
 	}
+	return nil
+}
+
+// promote writes the renamed changelog, commits it as "release <version>" and
+// pushes main, so the tag points at a commit whose CHANGELOG.md has the section.
+func promote(p *Promotion, version string, out io.Writer) error {
+	if err := os.WriteFile(p.Path, []byte(p.Text), 0o644); err != nil {
+		return fmt.Errorf("could not write %s: %w", p.Path, err)
+	}
+	if _, err := gitRun("add", p.Path); err != nil {
+		return fmt.Errorf("git add %s failed: %w", p.Path, err)
+	}
+	if _, err := gitRun("commit", "-m", "release "+version); err != nil {
+		return fmt.Errorf("git commit failed: %w", err)
+	}
+	if _, err := gitRun("push", "origin", "main"); err != nil {
+		return fmt.Errorf("git push of main failed (the release commit is local; push it, then run again): %w", err)
+	}
+	fmt.Fprintf(out, "Renamed \"## Unreleased\" to %q, committed \"release %s\" and pushed main.\n", p.Heading, version)
 	return nil
 }
 

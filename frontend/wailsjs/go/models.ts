@@ -296,6 +296,20 @@ export namespace api {
 	        this.updated_at = source["updated_at"];
 	    }
 	}
+	export class NodeTimeout {
+	    mode: string;
+	    timeout_ms?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new NodeTimeout(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mode = source["mode"];
+	        this.timeout_ms = source["timeout_ms"];
+	    }
+	}
 	export class NodeProxy {
 	    mode: string;
 	    proxy_id?: string;
@@ -319,6 +333,7 @@ export namespace api {
 	    pre_script: string;
 	    post_script: string;
 	    proxy: NodeProxy;
+	    timeout: NodeTimeout;
 	    sort_order: number;
 	    created_at: string;
 	
@@ -336,6 +351,7 @@ export namespace api {
 	        this.pre_script = source["pre_script"];
 	        this.post_script = source["post_script"];
 	        this.proxy = this.convertValues(source["proxy"], NodeProxy);
+	        this.timeout = this.convertValues(source["timeout"], NodeTimeout);
 	        this.sort_order = source["sort_order"];
 	        this.created_at = source["created_at"];
 	    }
@@ -368,6 +384,7 @@ export namespace api {
 	    pre_script: string;
 	    post_script: string;
 	    proxy: NodeProxy;
+	    timeout: NodeTimeout;
 	    sort_order: number;
 	    created_at: string;
 	
@@ -386,6 +403,7 @@ export namespace api {
 	        this.pre_script = source["pre_script"];
 	        this.post_script = source["post_script"];
 	        this.proxy = this.convertValues(source["proxy"], NodeProxy);
+	        this.timeout = this.convertValues(source["timeout"], NodeTimeout);
 	        this.sort_order = source["sort_order"];
 	        this.created_at = source["created_at"];
 	    }
@@ -594,6 +612,7 @@ export namespace api {
 		}
 	}
 	
+	
 	export class Project {
 	    id: string;
 	    team_id: string;
@@ -743,6 +762,7 @@ export namespace api {
 	    response_filter: string;
 	    auth: Auth;
 	    proxy: NodeProxy;
+	    timeout: NodeTimeout;
 	    example_count: number;
 	    sort_order: number;
 	    created_at: string;
@@ -769,6 +789,7 @@ export namespace api {
 	        this.response_filter = source["response_filter"];
 	        this.auth = this.convertValues(source["auth"], Auth);
 	        this.proxy = this.convertValues(source["proxy"], NodeProxy);
+	        this.timeout = this.convertValues(source["timeout"], NodeTimeout);
 	        this.example_count = source["example_count"];
 	        this.sort_order = source["sort_order"];
 	        this.created_at = source["created_at"];
@@ -906,6 +927,7 @@ export namespace api {
 	    response_filter: string;
 	    auth: Auth;
 	    proxy: NodeProxy;
+	    timeout: NodeTimeout;
 	    example_count: number;
 	    sort_order: number;
 	    created_at: string;
@@ -927,6 +949,7 @@ export namespace api {
 	        this.response_filter = source["response_filter"];
 	        this.auth = this.convertValues(source["auth"], Auth);
 	        this.proxy = this.convertValues(source["proxy"], NodeProxy);
+	        this.timeout = this.convertValues(source["timeout"], NodeTimeout);
 	        this.example_count = source["example_count"];
 	        this.sort_order = source["sort_order"];
 	        this.created_at = source["created_at"];
@@ -2409,6 +2432,7 @@ export namespace main {
 	    pre_script: string;
 	    post_script: string;
 	    proxy: api.NodeProxy;
+	    timeout: api.NodeTimeout;
 	
 	    static createFrom(source: any = {}) {
 	        return new FolderSettingsInput(source);
@@ -2421,6 +2445,7 @@ export namespace main {
 	        this.pre_script = source["pre_script"];
 	        this.post_script = source["post_script"];
 	        this.proxy = this.convertValues(source["proxy"], api.NodeProxy);
+	        this.timeout = this.convertValues(source["timeout"], api.NodeTimeout);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -3805,6 +3830,8 @@ export namespace main {
 	    auth_source: string;
 	    folders: ScriptFolder[];
 	    proxy_id: string;
+	    timeout_ms: number;
+	    timeout_source: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SendOptions(source);
@@ -3818,6 +3845,8 @@ export namespace main {
 	        this.auth_source = source["auth_source"];
 	        this.folders = this.convertValues(source["folders"], ScriptFolder);
 	        this.proxy_id = source["proxy_id"];
+	        this.timeout_ms = source["timeout_ms"];
+	        this.timeout_source = source["timeout_source"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -163,7 +163,7 @@ func (a *App) generate(projectID, requestID string, draft api.RequestDraft, opts
 	}
 
 	in := codegen.Input{
-		Request: prepared, Timeout: a.engine.Timeout(), FollowRedirects: opts.FollowRedirects,
+		Request: prepared, Timeout: a.codegenTimeout(opts), FollowRedirects: opts.FollowRedirects,
 		Notes: notes, FilePaths: gen.Resolved,
 	}
 	if opts.ProxyID != "" {

@@ -43,7 +43,10 @@ download icon saves the full response (up to 20 MB, even when only 256 KB is sho
 duration for per-hop timing (DNS, connect, waiting, download — one section per redirect); whether
 redirects are followed cascades: a request or folder can follow, not follow, use the global value
 (Settings, this machine) or inherit from its folder — set in the request's Settings tab or a
-folder's Settings…, shared with the team. The editor splits into **groups**, like VS Code: drag a
+folder's Settings…, shared with the team. The **timeout** cascades the same way: a default in
+Settings (30 s; 1–600 s, this machine), "Use global", a custom number of seconds, or inherit. It
+is the deadline for the whole send, redirects included, and a timed-out request says which limit
+it hit ("timed out after 5s (set on folder 'slow-reports')"). The editor splits into **groups**, like VS Code: drag a
 tab onto another tab bar to move it, or onto an edge of a group to split there (the preview shows
 where it lands; Escape cancels); drag the dividers to resize (double-click → equal). Right-click a
 tab for Close / Close Others / Close All, Split Right / Split Down and Move to Group N. Settings has a System / Dark / Light theme. **Scripts**: every request and folder has a pre-request and a post-response script (JavaScript, the Scripts tab / the folder's Settings…). Folder scripts run around every request inside, outer folders first; pre-request scripts run before `{{variables}}` are resolved, so `gm.environment.set("token", …)` applies to that very send. The `gm` API (the `?` next to the editors) reads and sets environment variables (a secret stays on this machine), changes the outgoing request for that send only, reads the response, and signs / hashes with `gm.crypto`; `console.log` output appears in the response's Console tab. Scripts have no network, file or timer access and stop after 2 seconds. **Import** (profile menu → Import…) brings an **OpenAPI** spec (3.0, 3.1, or Swagger 2.0 — JSON or YAML), a Postman collection (Collection v2.0 / v2.1 export) or a Postman environment into the current project; one file picker, the kind is detected from the file. A collection or spec becomes one new folder (delete it to undo; a spec gets one sub-folder per tag and one environment per server with a `BASE_URL` variable — activate one to send), an environment a new environment. For a spec, request bodies without an example are generated from their schemas and optional parameters come in disabled. Path variables (`:id`, `{petId}`) become `{{variables}}`. Postman scripts are imported into the Scripts tabs, translated to `gm.*` where the meaning is the same (`pm.environment` / `pm.collectionVariables` → `gm.environment`, `pm.response.json()`, request headers, `CryptoJS` HMAC / SHA-256 / MD5 …); anything else (e.g. `pm.test`) is kept as `// [postman]` comment lines to rewrite by hand. A report lists everything that was imported, changed (e.g. an unsupported method imported as GET, a script with `[postman]` lines), dropped (collection variables — use Add missing variables, then fill them in) or failed. Secret variable values are not imported — set them locally afterwards.
@@ -202,13 +205,17 @@ server URL chosen in Settings.
 
 ### Normal flow
 
-1. Add a section to `CHANGELOG.md`: `## 1.4.0 — 2026-12-04` followed by the notes (markdown;
-   they become the release notes users see in the app).
+1. Release notes: user-facing changes collect under `## Unreleased` at the top of `CHANGELOG.md`
+   as they land (markdown; they become the release notes users see in the app). You can also
+   write the version's section yourself: `## 1.4.0 — 2026-12-04`.
 2. Commit it to `main` and push.
 3. `task new_release VERSION=1.4.0`. It refuses unless the tree is clean, you are on `main`
    and not behind `origin`, the version is valid semver, greater than the latest published one
-   (asked from the server) and `CHANGELOG.md` has its section. Then it creates and pushes the
-   tag `v1.4.0` and prints the Actions URL.
+   (asked from the server) and `CHANGELOG.md` has its section — or, without one, entries under
+   `## Unreleased`: that heading then becomes `## 1.4.0 — <today>` under a fresh empty
+   `## Unreleased`, committed as "release 1.4.0" and pushed to `main` first (a section that
+   already exists is used as is; `DRY_RUN=1` shows the rename and changes nothing). Then it
+   creates and pushes the tag `v1.4.0` and prints the Actions URL.
 4. The tag starts the `release` workflow (`.github/workflows/release.yml`):
    - **build** — Windows (`windows-latest`) and Linux (`ubuntu-22.04`: an older glibc runs on
      more distros; WebKitGTK 4.1, which 22.04+, Debian 12+ and Fedora 39+ have) in parallel,

@@ -141,6 +141,8 @@ export function GetRecentHeaderKeys(arg1:string):Promise<Array<string>>;
 
 export function GetRequest(arg1:string):Promise<main.RequestResult>;
 
+export function GetRequestTimeoutDefault():Promise<number>;
+
 export function GetScriptAPIDocs():Promise<Array<scripting.Doc>>;
 
 export function GetSecretValue(arg1:string,arg2:string):Promise<string>;
@@ -322,6 +324,10 @@ export function SetProxyPassword(arg1:string,arg2:string):Promise<main.EmptyResu
 export function SetRequestFollowRedirects(arg1:string,arg2:string):Promise<main.RequestResult>;
 
 export function SetRequestProxy(arg1:string,arg2:string,arg3:string):Promise<main.RequestResult>;
+
+export function SetRequestTimeout(arg1:string,arg2:string,arg3:number):Promise<main.RequestResult>;
+
+export function SetRequestTimeoutDefault(arg1:number):Promise<main.EmptyResult>;
 
 export function SetResponseWrap(arg1:boolean):Promise<main.EmptyResult>;
 

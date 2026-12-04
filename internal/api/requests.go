@@ -24,6 +24,8 @@ type RequestSummary struct {
 	Auth Auth `json:"auth"`
 	// Proxy is the cascading proxy setting (proxies.go), set by its own call.
 	Proxy NodeProxy `json:"proxy"`
+	// Timeout is the cascading timeout setting (timeout.go), set by its own call.
+	Timeout NodeTimeout `json:"timeout"`
 	// ExampleCount is how many saved response examples the request has (the list
 	// and the single-request payloads; examples.go). The tree shows a chevron for > 0.
 	ExampleCount int64  `json:"example_count"`
@@ -96,6 +98,7 @@ func (c *APIClient) ListRequests(ctx context.Context, projectID string) ([]Reque
 	for i := range out {
 		out[i].Auth = NormalizeAuth(out[i].Auth)
 		out[i].Proxy = NormalizeNodeProxy(out[i].Proxy)
+		out[i].Timeout = NormalizeNodeTimeout(out[i].Timeout)
 	}
 	return out, err
 }
@@ -117,6 +120,7 @@ func (r Request) withDefaults() Request {
 	}
 	r.Auth = NormalizeAuth(r.Auth)
 	r.Proxy = NormalizeNodeProxy(r.Proxy)
+	r.Timeout = NormalizeNodeTimeout(r.Timeout)
 	return r
 }
 

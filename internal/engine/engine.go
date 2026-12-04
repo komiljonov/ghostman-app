@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -111,15 +112,17 @@ type Engine struct {
 	proxies proxyClients  // one client per proxy config (proxy.go)
 }
 
-// Timeout is the bound of a whole send (code snippets carry it).
+// Timeout is the engine's own bound of a whole send, used when SendOptions.Timeout is 0.
 func (e *Engine) Timeout() time.Duration { return e.timeout }
 
-// New returns an Engine whose sends (all hops together) are bounded by timeout.
+// New returns an Engine whose sends (all hops together) are bounded by timeout,
+// unless a send brings its own (SendOptions.Timeout).
 func New(timeout time.Duration) *Engine {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	transport.TLSHandshakeTimeout = 10 * time.Second
-	transport.ResponseHeaderTimeout = timeout
+	// No ResponseHeaderTimeout: the send's own deadline (per send, possibly longer
+	// than the engine default) is the one bound for headers and body alike.
 	// The client never follows redirects itself: Send does (redirect.go), so each
 	// hop gets its own trace.
 	client := &http.Client{
@@ -141,6 +144,42 @@ type SendOptions struct {
 	// Proxy is the resolved proxy (nil = direct). Each hop applies its bypass
 	// list to its own host (proxy.go).
 	Proxy *Proxy
+	// Timeout is the OVERALL deadline of this send: every hop of the redirect
+	// chain and the body, from the first dial to the last byte. 0 = the engine's
+	// own (New). Fixed when the send starts: a setting changed meanwhile does
+	// not move it.
+	Timeout time.Duration
+	// TimeoutSource says where Timeout came from, for the error ("set on folder
+	// 'reports'", "global default"); "" = not named.
+	TimeoutSource string
+}
+
+func (o SendOptions) limit(def time.Duration) time.Duration {
+	if o.Timeout > 0 {
+		return o.Timeout
+	}
+	return def
+}
+
+// timeoutError is the message of a send that hit its overall deadline: the
+// limit, and where it came from when known.
+func timeoutError(limit time.Duration, source string) error {
+	if source == "" {
+		return fmt.Errorf("request timed out after %s", FormatLimit(limit))
+	}
+	return fmt.Errorf("request timed out after %s (%s)", FormatLimit(limit), source)
+}
+
+// FormatLimit writes a timeout as people do: "5s", "90s", "1.5s", "500ms".
+func FormatLimit(d time.Duration) string {
+	switch {
+	case d%time.Second == 0:
+		return fmt.Sprintf("%ds", d/time.Second)
+	case d >= time.Second:
+		return strconv.FormatFloat(d.Seconds(), 'f', -1, 64) + "s"
+	default:
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
 }
 
 func (o SendOptions) fullBodyCap() int64 {
@@ -199,11 +238,21 @@ func (e *Engine) Send(ctx context.Context, spec RequestSpec, opts SendOptions) (
 		}
 		return opts.Proxy.Label()
 	}
-	ctx, cancel := context.WithTimeout(ctx, e.timeout)
+	// ONE deadline for the whole chain (every hop and the body), fixed now.
+	limit := opts.limit(e.timeout)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	req = req.WithContext(ctx)
 
 	start := time.Now()
+	// describe: the send's own deadline is named with its limit and source; any
+	// other failure (a dial timeout included) keeps its own message.
+	describe := func(err error) error {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return timeoutError(limit, opts.TimeoutSource)
+		}
+		return describeError(err, time.Since(start))
+	}
 	chain := newRedirectChain(req)
 	var hops []Hop
 	fail := func(err error) error {
@@ -214,7 +263,7 @@ func (e *Engine) Send(ctx context.Context, spec RequestSpec, opts SendOptions) (
 		resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(req.Context(), tr.clientTrace())))
 		if err != nil {
 			hops = append(hops, tr.hop(req, nil, err, via(req)))
-			msg := describeError(err, time.Since(start))
+			msg := describe(err)
 			if isProxyConnect(err) {
 				msg = fmt.Errorf("could not connect through the proxy %s: %w", opts.Proxy.Label(), msg)
 			}
@@ -230,7 +279,7 @@ func (e *Engine) Send(ctx context.Context, spec RequestSpec, opts SendOptions) (
 			}
 		}
 		if next == nil {
-			return e.finish(req, resp, tr, hops, start, opts.fullBodyCap(), via(req))
+			return e.finish(req, resp, tr, hops, start, opts.fullBodyCap(), via(req), describe)
 		}
 		drainRedirectBody(resp)
 		tr.markBodyDone()
@@ -253,7 +302,7 @@ func drainRedirectBody(resp *http.Response) {
 }
 
 // finish reads the final response's body and builds the Response.
-func (e *Engine) finish(req *http.Request, resp *http.Response, tr *hopTrace, hops []Hop, start time.Time, fullCap int64, via string) (*Response, error) {
+func (e *Engine) finish(req *http.Request, resp *http.Response, tr *hopTrace, hops []Hop, start time.Time, fullCap int64, via string, describe func(error) error) (*Response, error) {
 	defer resp.Body.Close()
 
 	var full bytes.Buffer
@@ -271,7 +320,7 @@ func (e *Engine) finish(req *http.Request, resp *http.Response, tr *hopTrace, ho
 	tr.markBodyDone()
 	if err != nil {
 		hops = append(hops, tr.hop(req, resp, err, via))
-		return nil, &SendError{Err: describeError(err, time.Since(start)), Hops: hops, DurationMs: time.Since(start).Milliseconds()}
+		return nil, &SendError{Err: describe(err), Hops: hops, DurationMs: time.Since(start).Milliseconds()}
 	}
 	hops = append(hops, tr.hop(req, resp, nil, via))
 	duration := time.Since(start)

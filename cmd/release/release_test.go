@@ -246,6 +246,126 @@ func TestTagDryRunChangesNothing(t *testing.T) {
 	}
 }
 
+const withUnreleased = `# Changelog
+
+Intro.
+
+## Unreleased
+
+- Request timeouts: set a default in Settings, or override per folder or request.
+
+## 1.3.0 — 2026-11-01
+
+- Older things.
+`
+
+func TestPromoteUnreleased(t *testing.T) {
+	text, heading, err := PromoteUnreleased(withUnreleased, "1.4.0", "2026-12-04")
+	if err != nil || heading != "## 1.4.0 — 2026-12-04" {
+		t.Fatalf("%q %v", heading, err)
+	}
+	want := "# Changelog\n\nIntro.\n\n## Unreleased\n\n## 1.4.0 — 2026-12-04\n\n" +
+		"- Request timeouts: set a default in Settings, or override per folder or request.\n\n## 1.3.0 — 2026-11-01\n\n- Older things.\n"
+	if text != want {
+		t.Fatalf("got\n%s", text)
+	}
+	if notes, err := ChangelogSection(text, "1.4.0"); err != nil || !strings.HasPrefix(notes, "- Request timeouts") {
+		t.Fatalf("section: %q %v", notes, err)
+	}
+	// The fresh Unreleased is empty: a second promotion is refused.
+	if _, _, err := PromoteUnreleased(text, "1.5.0", "2026-12-05"); err == nil || !strings.Contains(err.Error(), "no entries") {
+		t.Fatalf("empty: %v", err)
+	}
+	if _, _, err := PromoteUnreleased(changelog, "1.5.0", "2026-12-05"); err == nil || !strings.Contains(err.Error(), "no \"## Unreleased\"") {
+		t.Fatalf("missing: %v", err)
+	}
+	// CRLF files keep their line endings.
+	crlf := strings.ReplaceAll(withUnreleased, "\n", "\r\n")
+	text, _, err = PromoteUnreleased(crlf, "1.4.0", "2026-12-04")
+	if err != nil || strings.Contains(strings.ReplaceAll(text, "\r\n", ""), "\n") {
+		t.Fatalf("crlf: %q %v", text, err)
+	}
+}
+
+// task new_release through gatherState + tag, with git and the server faked.
+func TestTagChangelogPromotion(t *testing.T) {
+	dir := t.TempDir()
+	cl := filepath.Join(dir, "CHANGELOG.md")
+	var gitCalls []string
+	gitRun = func(args ...string) (string, error) {
+		gitCalls = append(gitCalls, strings.Join(args, " "))
+		return "git@github.com:komiljonov/ghostman-app.git", nil
+	}
+	origToday := today
+	today = func() string { return "2026-12-04" }
+	// Only the changelog part of the real gatherState; the repo checks pass.
+	gather = func(ctx context.Context, s Server, o options) RepoState {
+		st := gatherState(ctx, s, o)
+		st.Dirty, st.Branch, st.Behind, st.Latest, st.LatestErr = false, "main", 0, "1.3.0", nil
+		return st
+	}
+	defer func() { gitRun, gather, today = git, gatherState, origToday }()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) }))
+	defer srv.Close()
+	runTag := func(extra ...string) (string, error) {
+		var out bytes.Buffer
+		err := run(append([]string{"tag", "--version", "1.4.0", "--changelog", cl, "--server", srv.URL}, extra...), &out)
+		return out.String(), err
+	}
+	read := func() string { b, _ := os.ReadFile(cl); return string(b) }
+
+	// Dry run: shows the rename, changes nothing.
+	_ = os.WriteFile(cl, []byte(withUnreleased), 0o600)
+	out, err := runTag("--dry-run")
+	if err != nil || !strings.Contains(out, `"## Unreleased" becomes "## 1.4.0 — 2026-12-04"`) ||
+		!strings.Contains(out, `DRY RUN — would rename "## Unreleased" to "## 1.4.0 — 2026-12-04"`) {
+		t.Fatalf("dry run: %v\n%s", err, out)
+	}
+	if read() != withUnreleased || len(gitCalls) > 1 { // only "remote get-url"
+		t.Fatalf("dry run changed something: %v", gitCalls)
+	}
+
+	// Real: renamed + fresh Unreleased, committed, main pushed, THEN tagged.
+	gitCalls = nil
+	if out, err = runTag(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(read(), "## Unreleased\n\n## 1.4.0 — 2026-12-04\n\n- Request timeouts") {
+		t.Fatal(read())
+	}
+	calls := strings.Join(gitCalls, ";")
+	for _, want := range []string{"add " + cl, "commit -m release 1.4.0", "push origin main", "tag -a v1.4.0", "push origin v1.4.0"} {
+		if !strings.Contains(calls, want) {
+			t.Fatalf("missing %q in %s", want, calls)
+		}
+	}
+	if strings.Index(calls, "push origin main") > strings.Index(calls, "tag -a") {
+		t.Fatalf("tagged before pushing the release commit: %s", calls)
+	}
+
+	// Unreleased empty, no section: refused, nothing written or tagged.
+	gitCalls = nil
+	empty := "# Changelog\n\n## Unreleased\n\n## 1.3.0 — 2026-11-01\n\n- Older things.\n"
+	_ = os.WriteFile(cl, []byte(empty), 0o600)
+	if _, err = runTag(); err == nil || !strings.Contains(err.Error(), "no entries") {
+		t.Fatalf("empty: %v", err)
+	}
+	if read() != empty || strings.Contains(strings.Join(gitCalls, ";"), "tag -a") {
+		t.Fatalf("refusal changed something: %v", gitCalls)
+	}
+
+	// A section for the version exists: used as is (Unreleased untouched, no commit).
+	gitCalls = nil
+	has := "# Changelog\n\n## Unreleased\n\n- Next thing.\n\n## 1.4.0 — 2026-12-01\n\n- Ready.\n"
+	_ = os.WriteFile(cl, []byte(has), 0o600)
+	if out, err = runTag(); err != nil || !strings.Contains(out, "[ok  ] CHANGELOG.md has a section for 1.4.0") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if read() != has || strings.Contains(strings.Join(gitCalls, ";"), "commit") {
+		t.Fatalf("section present but changed: %v", gitCalls)
+	}
+}
+
 // CI run end to end through run(): the job summary per outcome.
 func TestCISummary(t *testing.T) {
 	f := &fakeReleases{releases: map[string]map[string]bool{}, notes: map[string]string{}}
