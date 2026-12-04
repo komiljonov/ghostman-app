@@ -1,0 +1,51 @@
+# Tests on every push and pull request to main (the README "tests" badge).
+#
+# Linux runner with WebKitGTK 4.1 (like the release build), so package main
+# compiles with -tags webkit2_41; the frontend is built first because main.go
+# embeds frontend/dist. Same steps as `task lint` / `task test` /
+# `task frontend:check` locally.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go + frontend
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: System packages (GTK / WebKitGTK 4.1)
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Frontend install + build (type-checks; main.go embeds frontend/dist)
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Frontend unit tests
+        working-directory: frontend
+        run: npx vitest run
+      - name: Go tests
+        run: go test -tags webkit2_41 ./...
+      - name: Lint
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.1
+          golangci-lint run --build-tags webkit2_41 ./...
