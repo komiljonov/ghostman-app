@@ -169,6 +169,8 @@ app's built-in default.
 
 ## Releasing
 
+**Step-by-step guide: [ReadMeRelease.md](ReadMeRelease.md)** (how to release, fix a failed run, yank).
+
 Versions are strict semver (`1.4.0`). A binary knows its version from `-ldflags`
 (`main.appVersion`; `task build VERSION=1.4.0`); without one it is `dev`, which never updates.
 `ghostman --version` prints it. Updates always come from `main.updateURL` (default
