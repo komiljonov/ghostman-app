@@ -940,7 +940,12 @@ Postman-style shell, logged in:
   not behind origin, semver, > latest published, changelog section; then tag `v<VERSION>` + push → CI
   `.github/workflows/release.yml`; `LOCAL=1` builds + publishes this OS here; `DRY_RUN=1` checks only);
   `cmd/release --ci` signs `ghostman-<os>-<arch>[.exe]` with `GHOSTMAN_SIGNING_KEY` and uploads them in ONE
-  multipart call with `GHOSTMAN_RELEASE_TOKEN`, add-only (existing assets skipped). macOS is deferred, never
+  multipart call with `GHOSTMAN_RELEASE_TOKEN`, add-only (existing assets skipped). **CI**: jobs version → build
+  (matrix windows-latest + ubuntu-22.04 with WebKitGTK 4.1 — 4.0 is gone from Ubuntu 24.04+; continue-on-error per
+  OS; `--version` smoke check; artifact `ghostman-<os>-<arch>`) → ONE publish job when ≥ 1 build succeeded
+  (`--expect` the matrix's platforms, `--summary $GITHUB_STEP_SUMMARY`: published / already published / not built /
+  Failed + "Nothing was published"); workflow_dispatch `version` re-builds an existing tag to add a missing OS;
+  concurrency per version; `contents: read`; actions/* only, major-pinned; repo variable `UPDATE_URL`. macOS is deferred, never
   excluded: OS / arch are data everywhere (`darwin`, `universal` accepted by discovery).
 - **Current team/project** live in Go (`internal/workspace`), persisted in settings
   (`current_team_id`, `current_project_id`) and validated against fresh server lists on every

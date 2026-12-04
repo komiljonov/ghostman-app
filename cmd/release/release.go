@@ -276,3 +276,88 @@ func PublishAll(ctx context.Context, s Server, version, changelog string, assets
 	}
 	return res, nil
 }
+
+// ---- CI job summary ----
+
+// ParseExpect reads --expect "windows/amd64,linux/amd64" into asset keys
+// (windows_amd64, …): the platforms CI meant to build, so a missing one is
+// reported as "not built" rather than silently absent.
+func ParseExpect(list string) ([]string, error) {
+	var keys []string
+	for _, p := range strings.Split(list, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		goos, arch, ok := strings.Cut(p, "/")
+		if !ok || !assetName.MatchString(AssetFileName(goos, arch)) {
+			return nil, fmt.Errorf("--expect: %q is not <os>/<arch> (e.g. windows/amd64)", p)
+		}
+		keys = append(keys, goos+"_"+arch)
+	}
+	return keys, nil
+}
+
+// Missing: the expected platforms with no asset (their build failed).
+func Missing(expect []string, assets []Asset) []string {
+	have := map[string]bool{}
+	for _, a := range assets {
+		have[a.Key()] = true
+	}
+	var out []string
+	for _, k := range expect {
+		if !have[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// Summary renders the publish outcome as markdown for the CI job summary: one
+// row per platform (expected or found) — published / already there / not built —
+// and the error, if any. A failed run published nothing: the upload is one
+// all-or-nothing request, and every check runs before it.
+func Summary(version string, expect []string, assets []Asset, res PublishResult, runErr error) string {
+	rows := map[string]string{}
+	var order []string
+	add := func(k, v string) {
+		if _, ok := rows[k]; !ok {
+			order = append(order, k)
+		}
+		rows[k] = v
+	}
+	for _, k := range expect {
+		add(k, "❌ not built — its build job failed (see its log); after fixing, re-run the release workflow with version "+version)
+	}
+	for _, a := range assets {
+		add(a.Key(), "⚠️ built, not published (the run failed)")
+	}
+	if runErr == nil {
+		for _, k := range res.Skipped {
+			add(k, "⏭️ already published — left untouched (add-only)")
+		}
+		for _, k := range res.Published {
+			add(k, "✅ published")
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "### Ghostman %s\n\n", version)
+	if len(order) > 0 {
+		b.WriteString("| Platform | Result |\n| --- | --- |\n")
+		for _, k := range order {
+			fmt.Fprintf(&b, "| %s | %s |\n", strings.Replace(k, "_", "/", 1), rows[k])
+		}
+		b.WriteString("\n")
+	}
+	switch {
+	case runErr != nil:
+		fmt.Fprintf(&b, "**Failed:** %s\n\nNothing was published.\n", runErr)
+	case res.New:
+		b.WriteString("New version: the CHANGELOG.md section is its release notes.\n")
+	case len(res.Published) > 0:
+		b.WriteString("Platforms added to an existing version (its notes are unchanged).\n")
+	default:
+		b.WriteString("Nothing to add: every built platform was already published.\n")
+	}
+	return b.String()
+}

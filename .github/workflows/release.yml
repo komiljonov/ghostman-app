@@ -1,66 +1,178 @@
-# Release: pushing a tag v<version> (task new_release) builds Windows and Linux
-# and publishes both to the update server (cmd/release --ci). Each build job
-# publishes its own asset; the release tool is add-only, so the second job adds
-# its platform to the version the first one created.
+# Release pipeline (README "Releasing").
 #
-# Secrets (repository settings → Secrets and variables → Actions):
-#   GHOSTMAN_SIGNING_KEY    the ed25519 private key (cmd/release-keygen output)
-#   GHOSTMAN_RELEASE_TOKEN  the server's RELEASE_TOKEN
+# A tag v<version> (pushed by `task new_release VERSION=…`) builds every OS in
+# parallel, then ONE publish job signs and uploads whatever was built with
+# cmd/release --ci (add-only). One OS failing never blocks the others: publish
+# runs when at least one build succeeded and reports the missing ones; once the
+# cause is fixed, run this workflow by hand (workflow_dispatch, version = the
+# same version) — it rebuilds from the same tag and only the missing platforms
+# are added (published ones are skipped, never replaced).
+#
+# Repository settings → Secrets and variables → Actions:
+#   secrets   GHOSTMAN_SIGNING_KEY    the ed25519 private key (cmd/release-keygen output, the base64 text)
+#             GHOSTMAN_RELEASE_TOKEN  the update server's RELEASE_TOKEN
+#   variables UPDATE_URL              where the app looks for updates AND where releases are published
+#             SERVER_URL (optional)   the app's default API server (default https://api.ghostman.uz)
 name: release
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to (re)build and publish from its existing tag, without the v — e.g. 1.4.0"
+        required: true
+        type: string
+
+# Two runs for one version never race (a tag push and a manual re-run queue up).
+concurrency:
+  group: release-${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        name: Version from the tag / input
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then v="$INPUT_VERSION"; else v="${GITHUB_REF_NAME#v}"; fi
+          if ! [[ "$v" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::'$v' is not a version MAJOR.MINOR.PATCH (workflow_dispatch: without the v)"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
   build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: version
+    # One OS failing never blocks the others; publish reports what is missing.
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - runner: windows-latest
             goos: windows
-            exe: ghostman.exe
+            goarch: amd64
+            built: build/bin/ghostman.exe
+            asset: ghostman-windows-amd64.exe
             tags: ""
-          - os: ubuntu-24.04
+          # Ubuntu 22.04 on purpose: its older glibc runs on more distros. WebKitGTK
+          # 4.1 (webkit2_41), not 4.0: 4.0 is gone from Ubuntu 24.04+ / Debian 13, so a
+          # 4.0 build would not start there; 4.1 exists on 22.04+, Debian 12+, Fedora 39+.
+          - runner: ubuntu-22.04
             goos: linux
-            exe: ghostman
+            goarch: amd64
+            built: build/bin/ghostman
+            asset: ghostman-linux-amd64
             tags: "-tags webkit2_41"
-    runs-on: ${{ matrix.os }}
+          # macOS: enable when macOS is wanted. Wails builds a .app BUNDLE, not a
+          # single binary — the updater and the asset format need bundle support
+          # first (and signing / notarization), see CLAUDE.md backlog.
+          # - runner: macos-latest
+          #   goos: darwin
+          #   goarch: universal
+          #   platform: "-platform darwin/universal"
+          #   built: build/bin/ghostman.app
+          #   asset: ghostman-darwin-universal
+          #   tags: ""
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v${{ needs.version.outputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Linux build dependencies
         if: matrix.goos == 'linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
-      - name: Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
-      - name: Version from the tag
+      - name: Wails CLI (the version pinned in go.mod)
         shell: bash
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        run: go install "github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
       - name: Build
         shell: bash
-        run: wails build ${{ matrix.tags }} -ldflags "-X main.appVersion=${VERSION} -X main.updateURL=https://api.ghostman.uz -X main.defaultServerURL=https://api.ghostman.uz"
+        env:
+          UPDATE_URL: ${{ vars.UPDATE_URL }}
+          SERVER_URL: ${{ vars.SERVER_URL || 'https://api.ghostman.uz' }}
+        run: |
+          test -n "$UPDATE_URL" || { echo "::error::the repository variable UPDATE_URL is not set"; exit 1; }
+          wails build ${{ matrix.platform }} ${{ matrix.tags }} -ldflags "-X main.appVersion=${VERSION} -X main.updateURL=${UPDATE_URL} -X main.defaultServerURL=${SERVER_URL}"
       - name: Smoke check (--version)
         shell: bash
         run: |
-          got="$(./build/bin/${{ matrix.exe }} --version | tr -d '\r')"
-          test "$got" = "$VERSION" || { echo "built version is '$got', expected '$VERSION'"; exit 1; }
+          got="$("./${{ matrix.built }}" --version | tr -d '\r')"
+          echo "built: $got"
+          test "$got" = "$VERSION" || { echo "::error::the binary says '$got', expected '$VERSION'"; exit 1; }
       - name: Stage the asset
         shell: bash
+        run: mkdir -p dist && cp "${{ matrix.built }}" "dist/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ghostman-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v${{ needs.version.outputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        continue-on-error: true # no artifact at all = every build failed (next step)
+        with:
+          pattern: ghostman-*
+          path: dist
+          merge-multiple: true
+      - name: At least one build succeeded
+        shell: bash
         run: |
-          mkdir -p dist
-          if [ "${{ matrix.goos }}" = windows ]; then cp build/bin/ghostman.exe dist/ghostman-windows-amd64.exe; else cp build/bin/ghostman dist/ghostman-linux-amd64; fi
-      - name: Publish
+          if [ -z "$(ls -A dist 2>/dev/null)" ]; then
+            printf '### Ghostman %s\n\n**No build succeeded** — nothing was published. See the build jobs.\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::no build succeeded — nothing to publish"
+            exit 1
+          fi
+          ls -l dist
+      - name: Sign and publish (add-only)
+        shell: bash
         env:
           GHOSTMAN_SIGNING_KEY: ${{ secrets.GHOSTMAN_SIGNING_KEY }}
           GHOSTMAN_RELEASE_TOKEN: ${{ secrets.GHOSTMAN_RELEASE_TOKEN }}
-        run: go run ./cmd/release --ci --version ${{ env.VERSION }} --assets-dir dist
+          GHOSTMAN_UPDATE_URL: ${{ vars.UPDATE_URL }}
+        # The key is passed as an environment value, never written to a file or echoed.
+        # --expect lists the matrix's platforms (keep in step when enabling macOS), so a
+        # failed build shows up as "not built" in the summary instead of silently absent.
+        run: >-
+          go run ./cmd/release --ci --version "$VERSION" --assets-dir dist
+          --expect windows/amd64,linux/amd64
+          --summary "$GITHUB_STEP_SUMMARY"

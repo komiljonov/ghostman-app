@@ -188,9 +188,14 @@ server URL chosen in Settings.
    `internal/updater/pubkey.go` (`ReleasePublicKey`) and commit that. Until it is set, the app
    never offers an update. Key files are in `.gitignore` (`*.key`, `*.pem`, `*release-key*`,
    `*signing-key*`) as a guard — still, never commit one.
-2. **GitHub secrets** (repository → Settings → Secrets and variables → Actions):
-   - `GHOSTMAN_SIGNING_KEY` — the contents of the private key file.
-   - `GHOSTMAN_RELEASE_TOKEN` — the server's `RELEASE_TOKEN` (the admin releases bearer token).
+2. **GitHub repository secrets and variables** (repository → Settings → Secrets and variables
+   → Actions):
+   - secret `GHOSTMAN_SIGNING_KEY` — the contents of the private key file.
+   - secret `GHOSTMAN_RELEASE_TOKEN` — the server's `RELEASE_TOKEN` (the admin releases bearer token).
+   - variable `UPDATE_URL` — `https://api.ghostman.uz`: compiled into the builds as the update
+     server, and where the workflow publishes.
+   - variable `SERVER_URL` (optional) — the builds' default API server; unset =
+     `https://api.ghostman.uz`.
 3. Keep a backup of the private key somewhere safe and offline (a password manager).
 
 ### Normal flow
@@ -202,10 +207,18 @@ server URL chosen in Settings.
    and not behind `origin`, the version is valid semver, greater than the latest published one
    (asked from the server) and `CHANGELOG.md` has its section. Then it creates and pushes the
    tag `v1.4.0` and prints the Actions URL.
-4. The `release` workflow (`.github/workflows/release.yml`) builds Windows and Linux amd64,
-   checks `--version`, and runs `go run ./cmd/release --ci`: it signs every
-   `ghostman-<os>-<arch>[.exe]` and uploads them in one call with the changelog section as the
-   notes.
+4. The tag starts the `release` workflow (`.github/workflows/release.yml`):
+   - **build** — Windows (`windows-latest`) and Linux (`ubuntu-22.04`: an older glibc runs on
+     more distros; WebKitGTK 4.1, which 22.04+, Debian 12+ and Fedora 39+ have) in parallel,
+     from the tag, with the Wails CLI version pinned in `go.mod`. Each runs the built binary
+     with `--version` (it must print the tag's version) and uploads it as an artifact
+     (`ghostman-<os>-<arch>`). One OS failing never stops the other.
+   - **publish** — runs when at least one build succeeded: `go run ./cmd/release --ci` signs
+     every `ghostman-<os>-<arch>[.exe]` and uploads them in ONE call, with the changelog
+     section as the notes. The run's summary page lists, per platform, published / already
+     published / not built (and why).
+5. Check: the in-app Release notes (or `GET https://api.ghostman.uz/api/v1/releases`) list the
+   version with both platforms.
 
 `DRY_RUN=1` only runs the checks. `LOCAL=1` builds this OS here and publishes it (no CI) — the
 same signing and upload, with `GHOSTMAN_SIGNING_KEY` (contents or a path) and
@@ -214,6 +227,33 @@ same signing and upload, with `GHOSTMAN_SIGNING_KEY` (contents or a path) and
 Publishing is **add-only**: re-running for an existing version uploads only the assets that are
 missing (`published` / `skipped` are printed), so a failed CI leg can be re-run, and a
 published file is never replaced. To ship a fix, release a new version.
+
+### Adding a missing OS
+
+When one build failed (say Linux), the other OS is still published and the run's summary shows
+"linux/amd64 — not built" plus a warning. Fix the cause on `main`, then **Actions → release →
+Run workflow** with `version` = the same version (no `v`; or `gh workflow run release.yml -f
+version=1.4.0`). It rebuilds from the existing tag `v1.4.0` with the workflow from `main`, and
+publish adds only Linux — Windows is reported "already published" and left untouched.
+
+The re-run builds the TAG's code: a fix that needs a code change (not a workflow / runner fix)
+cannot go into that version — release a new one. Runs for one version queue up, they never
+race.
+
+### When publishing fails
+
+The publish job is red and its summary says **Failed:** with the reason, then "Nothing was
+published" — every check runs before the upload and the upload is one all-or-nothing request,
+so a failed run leaves the server as it was. Typical reasons:
+
+- `CHANGELOG.md has no section for X` — the tag points at a commit without one (tags made
+  by hand; `task new_release` checks it). Delete the tag, add the section, release again.
+- `X is yanked — it takes no new assets` — publish a new version.
+- `the server refused the release (401)` — `GHOSTMAN_RELEASE_TOKEN` does not match the server.
+- `GHOSTMAN_SIGNING_KEY …` — the secret is missing or not a key.
+- No build succeeded — nothing to publish; see the build jobs.
+
+After fixing a secret or the server, re-run the failed jobs (or Run workflow with the version).
 
 ### Yanking
 
