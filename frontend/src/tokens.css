@@ -50,6 +50,11 @@
   --shadow: rgba(0, 0, 0, 0.5);
   --backdrop: rgba(5, 6, 10, 0.6);
 
+  /* Tunnel quality bands (status colors: the band IS a status) */
+  --band-good: var(--ok);
+  --band-fair: var(--client);
+  --band-poor: var(--server);
+
   /* Timing phases (response timing panel) */
   --phase-dns: #4fb3c8;
   --phase-connect: #e6b450;
@@ -113,6 +118,10 @@
   --server: #c4302b;
   --warn: var(--client);
   --preview-bg: #ffffff;
+
+  --band-good: var(--ok);
+  --band-fair: var(--client);
+  --band-poor: var(--server);
 
   /* Timing phases (response timing panel) */
   --phase-dns: #0f8aa3;

@@ -48,6 +48,26 @@ export namespace api {
 		    return a;
 		}
 	}
+	export class AppTimings {
+	    app_ms?: number;
+	    connect_ms?: number;
+	    wait_ms?: number;
+	    download_ms?: number;
+	    reused: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AppTimings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.app_ms = source["app_ms"];
+	        this.connect_ms = source["connect_ms"];
+	        this.wait_ms = source["wait_ms"];
+	        this.download_ms = source["download_ms"];
+	        this.reused = source["reused"];
+	    }
+	}
 	export class Auth {
 	    type: string;
 	    bearer_token: string;
@@ -134,6 +154,11 @@ export namespace api {
 	    body_truncated: boolean;
 	    source_ip: string;
 	    received_at: string;
+	    responded_via: string;
+	    resp_status?: number;
+	    total_ms?: number;
+	    tunnel_ms?: number;
+	    wait_ms?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new CaptureSummary(source);
@@ -150,7 +175,50 @@ export namespace api {
 	        this.body_truncated = source["body_truncated"];
 	        this.source_ip = source["source_ip"];
 	        this.received_at = source["received_at"];
+	        this.responded_via = source["responded_via"];
+	        this.resp_status = source["resp_status"];
+	        this.total_ms = source["total_ms"];
+	        this.tunnel_ms = source["tunnel_ms"];
+	        this.wait_ms = source["wait_ms"];
 	    }
+	}
+	export class CaptureTimings {
+	    total_ms?: number;
+	    body_read_ms?: number;
+	    tunnel_ms?: number;
+	    respond_ms?: number;
+	    app?: AppTimings;
+	
+	    static createFrom(source: any = {}) {
+	        return new CaptureTimings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.total_ms = source["total_ms"];
+	        this.body_read_ms = source["body_read_ms"];
+	        this.tunnel_ms = source["tunnel_ms"];
+	        this.respond_ms = source["respond_ms"];
+	        this.app = this.convertValues(source["app"], AppTimings);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class CapturedHeader {
 	    key: string;
@@ -1017,6 +1085,7 @@ export namespace api {
 	    slug: string;
 	    domain: string;
 	    resp_status: number;
+	    mode: string;
 	    created_at: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1030,6 +1099,7 @@ export namespace api {
 	        this.slug = source["slug"];
 	        this.domain = source["domain"];
 	        this.resp_status = source["resp_status"];
+	        this.mode = source["mode"];
 	        this.created_at = source["created_at"];
 	    }
 	}
@@ -1042,6 +1112,8 @@ export namespace api {
 	    resp_status: number;
 	    resp_headers: KeyValue[];
 	    resp_body: string;
+	    mode: string;
+	    tunnel_connected: boolean;
 	    created_by: string;
 	    created_at: string;
 	
@@ -1059,6 +1131,8 @@ export namespace api {
 	        this.resp_status = source["resp_status"];
 	        this.resp_headers = this.convertValues(source["resp_headers"], KeyValue);
 	        this.resp_body = source["resp_body"];
+	        this.mode = source["mode"];
+	        this.tunnel_connected = source["tunnel_connected"];
 	        this.created_by = source["created_by"];
 	        this.created_at = source["created_at"];
 	    }
@@ -1507,6 +1581,52 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class CaptureResponse {
+	    status: number;
+	    headers: api.CapturedHeader[];
+	    body: string;
+	    raw_body: string;
+	    formatted: boolean;
+	    preview_cut: boolean;
+	    size: number;
+	    truncated: boolean;
+	    media: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CaptureResponse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.headers = this.convertValues(source["headers"], api.CapturedHeader);
+	        this.body = source["body"];
+	        this.raw_body = source["raw_body"];
+	        this.formatted = source["formatted"];
+	        this.preview_cut = source["preview_cut"];
+	        this.size = source["size"];
+	        this.truncated = source["truncated"];
+	        this.media = source["media"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CaptureDetail {
 	    summary: api.CaptureSummary;
 	    headers: api.CapturedHeader[];
@@ -1516,6 +1636,8 @@ export namespace main {
 	    preview_cut: boolean;
 	    stored_bytes: number;
 	    media: string;
+	    response?: CaptureResponse;
+	    timings?: api.CaptureTimings;
 	
 	    static createFrom(source: any = {}) {
 	        return new CaptureDetail(source);
@@ -1531,6 +1653,8 @@ export namespace main {
 	        this.preview_cut = source["preview_cut"];
 	        this.stored_bytes = source["stored_bytes"];
 	        this.media = source["media"];
+	        this.response = this.convertValues(source["response"], CaptureResponse);
+	        this.timings = this.convertValues(source["timings"], api.CaptureTimings);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1615,6 +1739,7 @@ export namespace main {
 		    return a;
 		}
 	}
+	
 	export class CodeSnippet {
 	    snippet: string;
 	    language: string;
@@ -3900,6 +4025,58 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class TunnelConfig {
+	    endpoint_id: string;
+	    target_url: string;
+	    append_path: boolean;
+	    fallback_on_local_failure: boolean;
+	    paused: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TunnelConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.endpoint_id = source["endpoint_id"];
+	        this.target_url = source["target_url"];
+	        this.append_path = source["append_path"];
+	        this.fallback_on_local_failure = source["fallback_on_local_failure"];
+	        this.paused = source["paused"];
+	    }
+	}
+	export class TunnelConfigsResult {
+	    data: Record<string, TunnelConfig>;
+	    error?: session.Problem;
+	
+	    static createFrom(source: any = {}) {
+	        return new TunnelConfigsResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.data = this.convertValues(source["data"], TunnelConfig, true);
+	        this.error = this.convertValues(source["error"], session.Problem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class UIPrefs {
 	    sidebar_width: number;
 	    response_wrap: boolean;
@@ -4272,6 +4449,81 @@ export namespace session {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.state = this.convertValues(source["state"], AuthState);
 	        this.error = this.convertValues(source["error"], Problem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace tunnel {
+	
+	export class PingSnapshot {
+	    current_ms?: number;
+	    min_ms?: number;
+	    avg_ms?: number;
+	    max_ms?: number;
+	    band_avg_ms?: number;
+	    band: string;
+	    unstable: boolean;
+	    missed: number;
+	    spark: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PingSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.current_ms = source["current_ms"];
+	        this.min_ms = source["min_ms"];
+	        this.avg_ms = source["avg_ms"];
+	        this.max_ms = source["max_ms"];
+	        this.band_avg_ms = source["band_avg_ms"];
+	        this.band = source["band"];
+	        this.unstable = source["unstable"];
+	        this.missed = source["missed"];
+	        this.spark = source["spark"];
+	    }
+	}
+	export class State {
+	    endpoint_id: string;
+	    status: string;
+	    reason?: string;
+	    error?: string;
+	    since: string;
+	    retry_in_ms?: number;
+	    ping: PingSnapshot;
+	
+	    static createFrom(source: any = {}) {
+	        return new State(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.endpoint_id = source["endpoint_id"];
+	        this.status = source["status"];
+	        this.reason = source["reason"];
+	        this.error = source["error"];
+	        this.since = source["since"];
+	        this.retry_in_ms = source["retry_in_ms"];
+	        this.ping = this.convertValues(source["ping"], PingSnapshot);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

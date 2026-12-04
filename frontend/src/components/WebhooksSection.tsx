@@ -6,7 +6,7 @@ import { handleProblem } from "../authStore";
 import { createAction } from "../action";
 import { effectiveDomain, hookUrls, isNotConfigured, NOT_CONFIGURED_TEXT } from "../webhookModel";
 import {
-  feedOf, hookDomains, hookMetaLoaded, listenState, loadWebhooks, reloadWebhooks, webhooks, webhooksError, webhooksLoaded,
+  feedOf, hookDomains, hookMetaLoaded, loadWebhooks, reloadWebhooks, webhooks, webhooksError, webhooksLoaded,
 } from "../webhookStore";
 import ConfirmDialog from "./ConfirmDialog";
 import ContextMenu, { MenuEntry } from "./ContextMenu";
@@ -15,6 +15,8 @@ import Icon from "./Icon";
 import RowDragLayer from "./RowDragLayer";
 import { createRowDrag } from "../rowDrag";
 import { saveOrder } from "../rowOrder";
+import { tunnelDot } from "../tunnelModel";
+import { setProjectPaused, setTunnelPaused, tunnelConfig, tunnelState } from "../tunnelStore";
 
 interface Props {
   projectId: string;
@@ -27,7 +29,7 @@ interface Props {
   onExpand: () => void;
 }
 
-// The "Webhooks" section of the sidebar's bottom area (SidebarPanels): one bar
+// The "Tunnels" section (UI name; the API says webhooks) of the sidebar's bottom area (SidebarPanels): one bar
 // (chevron, title, endpoint count, "+") and, expanded, the endpoint list. The
 // area's height, the divider and the expanded state belong to SidebarPanels.
 export default function WebhooksSection(props: Props) {
@@ -57,6 +59,7 @@ export default function WebhooksSection(props: Props) {
   const [rowError, setRowError] = createSignal<string>();
   const [deleting, setDeleting] = createSignal<api.Webhook>();
   const [menu, setMenu] = createSignal<{ hook: api.Webhook; x: number; y: number }>();
+  const [barMenu, setBarMenu] = createSignal<{ x: number; y: number }>();
   const [copied, setCopied] = createSignal<string>();
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(copiedTimer));
@@ -129,8 +132,12 @@ export default function WebhooksSection(props: Props) {
     setCopied(h.id);
     copiedTimer = setTimeout(() => setCopied(undefined), 1500);
   };
+  const pause = async (id: string, paused: boolean) => setRowError(await setTunnelPaused(id, paused));
   const menuItems = (h: api.Webhook): MenuEntry[] => [
     { label: "Open", onSelect: () => props.onOpen(h.id, h.name) },
+    tunnelConfig(h.id).paused
+      ? { label: "Resume tunnel", icon: "play", disabled: h.mode !== "live", onSelect: () => void pause(h.id, false) }
+      : { label: "Pause tunnel", icon: "pause", disabled: h.mode !== "live" || !tunnelConfig(h.id).target_url, onSelect: () => void pause(h.id, true) },
     { label: "Rename", icon: "pencil", onSelect: () => startRename(h) },
     { label: "Copy URL", icon: "duplicate", disabled: off(), onSelect: () => copyURL(h) },
     "separator",
@@ -140,16 +147,23 @@ export default function WebhooksSection(props: Props) {
   const count = () => webhooks().length;
 
   return (
-    <section classList={{ "panel-section": true, expanded: props.expanded }} aria-label="Webhooks">
+    <section classList={{ "panel-section": true, expanded: props.expanded }} aria-label="Tunnels">
       <div class="hooks-bar">
         <button type="button" class="hooks-toggle" aria-expanded={props.expanded} onClick={() => props.onToggle()}
-          title={props.expanded ? "Collapse webhooks" : "Show webhooks"}>
+          title={props.expanded ? "Collapse tunnels" : "Show tunnels"}>
           <Icon name="chevron" class={props.expanded ? "hooks-chevron open" : "hooks-chevron"} size={14} />
-          <span class="menu-heading">Webhooks</span>
-          <span class="hooks-count" aria-label={`${count()} endpoints`}>{count()}</span>
+          <span class="menu-heading">Tunnels</span>
+          <span class="hooks-count" aria-label={`${count()} tunnels`}>{count()}</span>
         </button>
-        <button type="button" class="row-menu-trigger add" aria-label="New webhook endpoint"
-          disabled={off()} title={off() ? NOT_CONFIGURED_TEXT : "New webhook endpoint"} onClick={startCreate}>
+        <button type="button" class="row-menu-trigger" aria-label="Tunnels actions" aria-haspopup="menu" disabled={count() === 0}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setBarMenu({ x: r.left, y: r.bottom });
+          }}>
+          <Icon name="dots" />
+        </button>
+        <button type="button" class="row-menu-trigger add" aria-label="New tunnel"
+          disabled={off()} title={off() ? NOT_CONFIGURED_TEXT : "New tunnel"} onClick={startCreate}>
           <Icon name="plus" />
         </button>
       </div>
@@ -157,7 +171,7 @@ export default function WebhooksSection(props: Props) {
         <div class="hooks-body">
           <Show when={creating() && !off()}>
             <form class="hooks-create" onSubmit={submitCreate}>
-              <input type="text" placeholder="Endpoint name, e.g. Payme callbacks" aria-label="Endpoint name" value={newName()}
+              <input type="text" placeholder="Tunnel name, e.g. Payme callbacks" aria-label="Tunnel name" value={newName()}
                 disabled={create.pending()} maxLength={100} ref={(el) => queueMicrotask(() => el.focus())}
                 onInput={(e) => setNewName(e.currentTarget.value)}
                 onKeyDown={(e) => {
@@ -186,15 +200,17 @@ export default function WebhooksSection(props: Props) {
             <Show when={count() > 0} fallback={
               <Show when={!off() && !creating()}>
                 <p class="placeholder small tree-note">
-                  No webhook endpoints yet — <button type="button" class="link-button" onClick={startCreate}>create one</button>
+                  No tunnels yet — <button type="button" class="link-button" onClick={startCreate}>create one</button>
                 </p>
               </Show>
             }>
               <FormError message={orderError()} />
-              <ul class="hooks-list" aria-label="Webhook endpoints" ref={list} onPointerDown={drag.onPointerDown}>
+              <ul class="hooks-list" aria-label="Tunnels" ref={list} onPointerDown={drag.onPointerDown}>
                 <For each={webhooks()}>
                   {(h) => {
-                    const state = () => listenState(h.id);
+                    // The tunnel's dot: gray off / paused, amber pulse connecting, the
+                    // quality band while connected — always with its text (label).
+                    const dot = () => tunnelDot(h.mode, tunnelConfig(h.id), tunnelState(h.id));
                     const unseen = () => feedOf(h.id)?.unseen ?? 0;
                     return (
                       <li classList={{ "hooks-row": true, open: props.isOpen(h.id), "drag-source": drag.isDragging(h.id) }}
@@ -223,9 +239,9 @@ export default function WebhooksSection(props: Props) {
                         <Show when={unseen() > 0}>
                           <span class="unseen-badge" title={`${unseen()} new captured request${unseen() === 1 ? "" : "s"}`}>{unseen()}</span>
                         </Show>
-                        <span classList={{ "listen-dot": true, [state()]: true }}
-                          title={state() === "listening" ? "Listening (the tab is open)" : state() === "error" ? "Polling failed — retrying"
-                            : state() === "paused" ? "Paused while the window is in the background" : "Not listening — open it to watch for requests"} />
+                        <Show when={dot().label}><span classList={{ "tunnel-label small": true, [dot().kind]: true }} title={dot().title}>{dot().label}</span></Show>
+                        <span classList={{ "tunnel-dot": true, [dot().kind]: true, pulse: dot().pulse }} title={dot().title}
+                          role="img" aria-label={dot().title} />
                         <button type="button" class="row-menu-trigger" aria-label={`Actions for ${h.name}`} tabIndex={-1}
                           aria-haspopup="menu"
                           onClick={(e) => {
@@ -246,13 +262,21 @@ export default function WebhooksSection(props: Props) {
         </div>
       </Show>
       <Show when={menu()}>
-        {(m) => <ContextMenu x={m().x} y={m().y} label="Webhook actions" items={menuItems(m().hook)} onClose={() => setMenu(undefined)} />}
+        {(m) => <ContextMenu x={m().x} y={m().y} label="Tunnel actions" items={menuItems(m().hook)} onClose={() => setMenu(undefined)} />}
+      </Show>
+      <Show when={barMenu()}>
+        {(m) => (
+          <ContextMenu x={m().x} y={m().y} label="Tunnels actions" onClose={() => setBarMenu(undefined)} items={[
+            { label: "Pause all tunnels", icon: "pause", onSelect: () => void setProjectPaused(props.projectId, true).then(setRowError) },
+            { label: "Resume all", icon: "play", onSelect: () => void setProjectPaused(props.projectId, false).then(setRowError) },
+          ]} />
+        )}
       </Show>
       <Show when={deleting()}>
         {(h) => (
-          <ConfirmDialog title="Delete webhook endpoint"
+          <ConfirmDialog title="Delete tunnel"
             message={`Delete “${h().name}”? Its captured requests are deleted too, and senders get 404 from now on.`}
-            confirmLabel="Delete endpoint"
+            confirmLabel="Delete tunnel"
             action={() => DeleteWebhook(h().id)}
             onDone={() => void reloadWebhooks()}
             onClose={() => setDeleting(undefined)} />

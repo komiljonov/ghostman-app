@@ -8,7 +8,8 @@ import { createStore, produce, reconcile } from "solid-js/store";
 import { GetWebhookMeta, ListWebhooks, PollCaptures } from "../wailsjs/go/main/App";
 import type { api } from "../wailsjs/go/models";
 import { handleProblem } from "./authStore";
-import { applyPage, clearedFeed, createPoller, emptyFeed, failPoll, Feed } from "./webhookPoll";
+import { applyPage, clearedFeed, createPoller, emptyFeed, failPoll, Feed, pollCursor } from "./webhookPoll";
+import { resetTunnels, tunnelsListChanged } from "./tunnelStore";
 
 export type CaptureFeed = Feed<api.CaptureSummary>;
 
@@ -43,6 +44,7 @@ export async function loadWebhooks(projectId: string): Promise<void> {
   if (list.data) {
     setHooks(list.data);
     setHooksLoaded(true);
+    tunnelsListChanged(); // modes may have changed (a teammate): Go re-checks which tunnels run
   }
 }
 
@@ -63,7 +65,7 @@ const poller = createPoller<api.CaptureSummary>({
     handleProblem(r.error);
     return r;
   },
-  cursor: (id) => feeds[id]?.cursor ?? 0,
+  cursor: (id) => pollCursor(feeds[id], Date.now()), // re-reads rows still waiting for their response
   onPage: (id, page) => {
     if (!feeds[id]) return;
     setFeeds(id, (f) => applyPage(f, page, { visible: isVisible(id), pinned: pinned.get(id) ?? true }));
@@ -141,6 +143,7 @@ export function resetWebhooks() {
   listProject = "";
   setHooks([]);
   setHooksLoaded(false);
+  resetTunnels();
 }
 
 // ---- Pending response-config edits (flushed on quit, like request autosaves) ----

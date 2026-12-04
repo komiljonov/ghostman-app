@@ -5,6 +5,7 @@ import {codegen} from '../models';
 import {api} from '../models';
 import {session} from '../models';
 import {scripting} from '../models';
+import {tunnel} from '../models';
 
 export function AcceptInvitation(arg1:string):Promise<main.AcceptedInvitationResult>;
 
@@ -188,6 +189,8 @@ export function ListTeamInvitations(arg1:string):Promise<main.TeamInvitationList
 
 export function ListTeams():Promise<main.TeamListResult>;
 
+export function ListTunnelConfigs():Promise<main.TunnelConfigsResult>;
+
 export function ListVariables(arg1:string):Promise<main.VariableViewListResult>;
 
 export function ListWebhooks(arg1:string):Promise<main.WebhookListResult>;
@@ -213,6 +216,8 @@ export function PollCaptures(arg1:string,arg2:number):Promise<main.CaptureListRe
 export function PrepareExample(arg1:main.ExampleSource):Promise<main.ExampleDraftResult>;
 
 export function PreviewJWT(arg1:string,arg2:api.Auth):Promise<main.JWTPreviewResult>;
+
+export function ReconnectTunnel(arg1:string):Promise<void>;
 
 export function Register(arg1:string,arg2:string,arg3:string):Promise<session.Result>;
 
@@ -245,6 +250,8 @@ export function ReorderRequests(arg1:string,arg2:string,arg3:Array<string>):Prom
 export function ReorderVariables(arg1:string,arg2:Array<string>):Promise<main.EmptyResult>;
 
 export function RestoreHistoryEntry(arg1:number,arg2:string):Promise<main.RequestSummaryResult>;
+
+export function ResyncTunnels():Promise<void>;
 
 export function RevokeInvitation(arg1:string):Promise<main.EmptyResult>;
 
@@ -294,6 +301,8 @@ export function SetMemberAccess(arg1:string,arg2:string,arg3:boolean,arg4:Array<
 
 export function SetProjectAccess(arg1:string,arg2:Array<string>):Promise<main.ProjectAccessResult>;
 
+export function SetProjectTunnelsPaused(arg1:string,arg2:boolean):Promise<main.EmptyResult>;
+
 export function SetProxyGlobal(arg1:string,arg2:string):Promise<main.EmptyResult>;
 
 export function SetProxyPassword(arg1:string,arg2:string):Promise<main.EmptyResult>;
@@ -320,15 +329,23 @@ export function SetTheme(arg1:string):Promise<main.EmptyResult>;
 
 export function SetTreeState(arg1:string,arg2:Array<string>):Promise<main.EmptyResult>;
 
+export function SetTunnelPaused(arg1:string,arg2:boolean):Promise<main.EmptyResult>;
+
+export function SetTunnelTarget(arg1:string,arg2:string,arg3:boolean,arg4:boolean):Promise<main.EmptyResult>;
+
 export function SetVariableKey(arg1:string,arg2:string,arg3:string):Promise<main.EmptyResult>;
 
 export function SetVariableType(arg1:string,arg2:string,arg3:string):Promise<main.EmptyResult>;
 
 export function SetVariableValue(arg1:string,arg2:string,arg3:string):Promise<main.EmptyResult>;
 
+export function SetWebhookMode(arg1:string,arg2:string):Promise<main.WebhookResult>;
+
 export function SetWebhookOrder(arg1:string,arg2:Array<string>):Promise<main.EmptyResult>;
 
 export function SwitchAuthType(arg1:string,arg2:api.Auth,arg3:string):Promise<main.AuthSwitchResult>;
+
+export function TunnelStates():Promise<Array<tunnel.State>>;
 
 export function UpdateExample(arg1:string,arg2:main.ExampleInput):Promise<main.ExampleSummaryResult>;
 

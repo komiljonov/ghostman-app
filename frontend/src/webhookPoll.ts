@@ -11,6 +11,25 @@ export const MAX_FEED = 500; // captures kept per open tab (newest)
 
 export interface CaptureLike {
   id: number;
+  // Tunnels: the server stores a capture BEFORE answering it (a live tunnel may
+  // take up to 15 s), so a fresh row can arrive without its response yet.
+  resp_status?: number | null;
+  received_at?: string;
+}
+
+// A row still waiting for its response (recent, nothing recorded): polling
+// re-reads from just before it until its response shows (PENDING_MS at most —
+// older rows without one are older captures, not pending).
+export const PENDING_MS = 30_000;
+
+export const isPending = (c: CaptureLike, now: number) =>
+  (c.resp_status === null || c.resp_status === undefined) && !!c.received_at && now - Date.parse(c.received_at) < PENDING_MS;
+
+// The id to poll after: the cursor, or just before the oldest pending row.
+export function pollCursor<C extends CaptureLike>(feed: Feed<C> | undefined, now: number): number {
+  if (!feed) return 0;
+  const pending = feed.captures.filter((c) => isPending(c, now)).map((c) => c.id);
+  return pending.length ? Math.min(feed.cursor, Math.min(...pending) - 1) : feed.cursor;
 }
 
 export interface Feed<C extends CaptureLike = CaptureLike> {
@@ -27,12 +46,16 @@ export const emptyFeed = <C extends CaptureLike>(): Feed<C> => ({ captures: [], 
 // Applies one poll answer (ascending). The first answer is the backlog: it is
 // listed but neither unseen nor fresh. visible: the tab is shown (its group's
 // active tab); pinned: the list is at its top (new rows simply appear there).
+// Rows already listed (a re-read of pending ones) are replaced in place, never
+// counted as new.
 export function applyPage<C extends CaptureLike>(feed: Feed<C>, page: readonly C[], at: { visible: boolean; pinned: boolean }): Feed<C> {
   const added = page.filter((c) => c.id > feed.cursor);
   const cursor = added.reduce((m, c) => Math.max(m, c.id), feed.cursor);
   const n = feed.loaded ? added.length : 0;
+  const updated = new Map(page.filter((c) => c.id <= feed.cursor).map((c) => [c.id, c]));
+  const kept = updated.size ? feed.captures.map((c) => updated.get(c.id) ?? c) : feed.captures;
   return {
-    captures: [...[...added].reverse(), ...feed.captures].slice(0, MAX_FEED),
+    captures: [...[...added].reverse(), ...kept].slice(0, MAX_FEED),
     cursor,
     loaded: true,
     unseen: at.visible ? 0 : feed.unseen + n,

@@ -796,7 +796,45 @@ Postman-style shell, logged in:
   count badge, red with an error; per send, never persisted, cleared by every send. **History**: `console_json`
   (migration 00010) stores the output; the detail has a Console tab; the summary method / resolved copy are AS
   SENT (post-mutation), the template copy is the stored request.
-- **Webhooks** (capture endpoints; Go: `api` webhooks client + `CaptureDraft` in `internal/api/webhooks.go`,
+- **Tunnels** (UI name everywhere — sidebar section, tab, menus; the API, Go and file names still say webhook) —
+  live forwarding (Go: `internal/tunnel` — `forward.go` frame → local request → reply, `stats.go` ping stats +
+  band, `manager.go` connections; glue `tunnels.go`; local SQLite `webhook_tunnel` (migration 00015); UI
+  `TunnelLivePanel` / `TunnelPing` / `CaptureTiming` / `CaptureResponseView`, rules `src/tunnelModel.ts`, state
+  `src/tunnelStore.ts`, all tested). **Mode** (synced, `SetWebhookMode` → PATCH `mode`): "Static response" |
+  "Live tunnel" segmented control at the top of the tab; live relabels the response editor "Fallback response
+  (used when the tunnel is offline)". **Local per machine** (`webhook_tunnel`: target_url, append_path (default
+  on), fallback_on_local_failure, paused; `ListTunnelConfigs` / `SetTunnelTarget` (http(s) validated) /
+  `SetTunnelPaused` / `SetProjectTunnelsPaused`): Live with no target → an inline prompt, nothing connects.
+  **Runtime** (`syncTunnels`): ONE WebSocket per local row with a target, not paused, whose endpoint the server
+  says is live — all at once, independent of tabs and of the current project; re-synced at startup / login,
+  every minute, after every change here and after each tunnel-list fetch (`ResyncTunnels`); logout closes all.
+  URL `ws(s)://<server>/api/v1/webhooks/{id}/tunnel` (https → wss), Bearer on the handshake, read limit 16 MiB.
+  Per connection: backoff 1 s → 30 s (reset after a connection that came up), a wake (wall-clock jump = resume,
+  interface addresses changed) retries at once; the server ending it on purpose stops it for good — 4000
+  replaced (another app took it: "Reconnect" takes it back; never auto, they'd fight), 4001 / 409 static, 4003 /
+  401 session, 4004 / 404 deleted (Ensure restarts all but "replaced" when desired again). **Frames**: a `req` is
+  served in its own goroutine through the ENGINE (`engine.New(10 s)`, no redirects, no {{var}} / auth): method,
+  target URL (append_path: target path + capture path, capture query added to the target's), headers verbatim
+  minus Host / Content-Length / Connection / Accept-Encoding / hop-by-hop, Host from the target, + `X-Ghostman-Tunnel:
+  <slug>` + `X-Forwarded-Host: <original>`; reply `resp` with the status, headers minus transport ones, body ≤ 1 MiB
+  (+ `X-Ghostman-Truncated` when cut), timings {app_ms frame-in → frame-out, connect_ms (null = reused), wait_ms,
+  download_ms, reused} from the engine's httptrace hop. Local failure (refused / timeout): 502 "ghostman tunnel:
+  <reason>" — or, with fallback_on_local_failure, NO frame (the server falls back at its 15 s deadline).
+  **Ping**: `{"type":"ping","t":seq}` every 5 s while connected, RTT on the app clock; no pong in 5 s = a missed
+  (degraded) sample. Band from the 30 s average (missed counts as 5 s): good < 100 ms ≤ fair ≤ 300 ms < poor; 2+
+  consecutive misses → poor + "unstable". 5-minute min / avg / max + sparkline, memory only. Events
+  `tunnel:state` (one) / `tunnel:states` (after a sync) → `tunnelStore`. **Dots** (`tunnelDot`): gray off (static,
+  no target, stopped) / gray "paused", amber pulse connecting / retrying, the band color while connected — the
+  number (or word) always beside it. Sidebar row menu Pause / Resume tunnel; the section bar's ⋯ "Pause all
+  tunnels" / "Resume all" (the project's tunnels with a local config). **Captures**: summary `responded_via` +
+  `resp_status` + `total_ms` / `wait_ms` → chips (`captureChip`): ⇄ "201 · 62 ms · handler 41 ms", → 201 static,
+  ⚠ 201 fallback, "… waiting" for a recent row not answered yet (the server stores before answering; polling
+  re-reads from before the oldest pending row for ≤ 30 s — `pollCursor`, rows replaced in place by id). Detail:
+  Request | Response sent | Timing (`TabState.captureView.captureSection`): the snapshot (status, headers, body
+  via the viewer, truncated badge; "not recorded (older capture)") and the timing table — one bar per measured
+  metric, server rows (Total, Body read, Tunnel leg, Respond) and, tunneled only, app rows (App, Connect —
+  "reused" —, Handler (wait), Download), each clock scaled to its own max (never one stacked bar); absent → "—".
+- **Tunnels: capture side** (capture endpoints; Go: `api` webhooks client + `CaptureDraft` in `internal/api/webhooks.go`,
   bound methods in `webhooks.go`; UI: `WebhooksPanel`, `WebhookView`, `CaptureDetailView`, `PlainEditor`;
   rules in `src/webhookModel.ts` + `src/webhookPoll.ts`, both unit tested; shared state `src/webhookStore.ts`).
   The server owns endpoints (slug, preferred domain, configured static response) and captures; `GET
@@ -908,6 +946,7 @@ proxies.go               bound proxies: CRUD, local passwords, per-project globa
                          SetRequestProxy, sendProxy (load + local password at send time)
 request_files.go         multipart file fields: local paths (Choose/Clear/Rename/ListRequestFiles), attachFiles at send
 dialog_dev.go            devdialog build tag only: scripted open dialog for UI verification
+tunnels.go               bound tunnels: modes, local configs (target / pause), sync of the running set, states
 webhooks.go              bound webhook capture: endpoints, PollCaptures, capture detail / jq / save / copy,
                          CopyCaptureAsRequest
 path_sweep.go            one-time sweep of retired ":id" path variables into {{vars}} (internal/pathsweep)
@@ -929,6 +968,7 @@ internal/session/        server URL resolution, auth state machine, login/logout
 internal/workspace/      current team/project selection: persist, validate, fall back
 internal/envs/           environments: active env, variables with local-only secrets, var map
 internal/pathsweep/      rules of the path-variable sweep (":key" → cached value or {{key}})
+internal/tunnel/         tunnel client: frames → local requests via the engine, connections (backoff, wake), ping stats
 internal/importer/       import: sniff, ordered tree, pure planners (Postman mapper/env, OpenAPI + Swagger conversion),
                          executor, report (+ testdata fixtures)
 internal/testproxy/      HTTP (forward + CONNECT) + SOCKS5 test proxy with auth and a request log
@@ -960,6 +1000,8 @@ frontend/                Vite + Solid + TS
 
 ## Backlog (deliberately deferred)
 
+- Tunnels: an explicit "fallback" reply frame (server) so "fallback on local failure" answers at once instead of
+  at the 15 s deadline; TLS options for https targets (self-signed local servers).
 - Webhooks: media preview of capture bodies (placeholder + Save for now); websocket push (polling by
   design); webhooks outside the current project; custom slugs; capture counts on panel rows without an
   open tab.

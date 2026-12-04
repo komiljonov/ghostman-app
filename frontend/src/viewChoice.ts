@@ -15,7 +15,11 @@ export type DetailPart = "body" | "headers";
 export interface BodyChoice {
   part: DetailPart;
   body?: BodyView; // undefined = the item's own default
+  // A tunnel capture's section: the request received, the response sent, the timings.
+  captureSection?: CaptureSection;
 }
+
+export type CaptureSection = "request" | "response" | "timing";
 
 export type HistorySection = "request" | "response" | "timing" | "console";
 

@@ -1,11 +1,13 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import {
   ClearCaptures, CopyCaptureAsRequest, CopyCaptureBody, CopyCaptureFilteredResult, GetCaptureDetail, GetWebhook, SaveCaptureBodyToFile,
-  SaveCaptureFilteredToFile, UpdateWebhook,
+  SaveCaptureFilteredToFile, SetWebhookMode, UpdateWebhook,
 } from "../../wailsjs/go/main/App";
 import { api, main } from "../../wailsjs/go/models";
 import { ClipboardSetText } from "../../wailsjs/runtime/runtime";
-import { handleProblem } from "../authStore";
+import { authState, handleProblem } from "../authStore";
+import { captureChip } from "../tunnelModel";
+import TunnelLivePanel from "./TunnelLivePanel";
 import { createAutosaver, SaveState } from "../autosave";
 import { formatBytes } from "../historyModel";
 import type { Row } from "../rows";
@@ -67,6 +69,8 @@ export default function WebhookView(props: Props) {
   const [busy, setBusy] = createSignal(false);
   const [notice, setNotice] = createSignal<{ text: string; error?: boolean }>();
   const [now, setNow] = createSignal(Date.now());
+  const [modeBusy, setModeBusy] = createSignal(false);
+  const [modeError, setModeError] = createSignal<string>();
   let base: Config | undefined;
   let listEl: HTMLDivElement | undefined;
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -81,6 +85,25 @@ export default function WebhookView(props: Props) {
   const domain = () => effectiveDomain(hook()?.domain ?? "", hookDomains());
   const urls = () => (hook() && !domain().off ? hookUrls(hook()!.slug, domain().domain) : undefined);
   const status = () => parseStatus(statusText());
+  const mode = () => hook()?.mode || webhooks().find((w) => w.id === id())?.mode || "static";
+  const live = () => mode() === "live";
+  const secure = () => authState().serverUrl.startsWith("https:");
+
+  // Static response | Live tunnel: synced (PATCH mode) — teammates see it. The
+  // server closes a live tunnel the moment it becomes static.
+  const changeMode = async (next: "static" | "live") => {
+    if (next === mode() || modeBusy()) return;
+    setModeBusy(true);
+    setModeError(undefined);
+    const r = await SetWebhookMode(id(), next);
+    setModeBusy(false);
+    handleProblem(r.error);
+    setModeError(r.error?.message);
+    if (r.data) {
+      setHook(r.data);
+      void reloadWebhooks();
+    }
+  };
 
   const flash = (text: string, error = false) => {
     clearTimeout(noticeTimer);
@@ -263,7 +286,7 @@ export default function WebhookView(props: Props) {
         <div class="webhook-title">
           <span classList={{ "listen-dot": true, [listen()]: true, pulse: listen() === "listening" }} title={listenTitle()}
             role="status" aria-label={listenTitle()} />
-          <h2 class="webhook-name" title={name()}>{name() || "Webhook"}</h2>
+          <h2 class="webhook-name" title={name()}>{name() || "Tunnel"}</h2>
           <span class="row-spacer" />
           <label class="webhook-domain">
             <span class="muted small">Domain</span>
@@ -281,6 +304,17 @@ export default function WebhookView(props: Props) {
           </p>
         </Show>
         <FormError message={loadError() || domainError()} />
+        <div class="tunnel-mode-row">
+          <div class="segmented small" role="radiogroup" aria-label="Mode">
+            <button type="button" role="radio" aria-checked={!live()} classList={{ active: !live() }} disabled={!hook() || modeBusy()}
+              title="Every sender gets the configured response" onClick={() => void changeMode("static")}>Static response</button>
+            <button type="button" role="radio" aria-checked={live()} classList={{ active: live() }} disabled={!hook() || modeBusy()}
+              title="Senders are answered by your local server through this app; the configured response is the fallback"
+              onClick={() => void changeMode("live")}>Live tunnel</button>
+          </div>
+          <span class="muted small">Mode is shared with your team.</span>
+        </div>
+        <FormError message={modeError()} />
         <Show when={urls()} fallback={<p class="muted small">{hook() && domain().off ? NOT_CONFIGURED_TEXT : "Loading…"}</p>}>
           {(u) => (
             <div class="webhook-urls">
@@ -302,14 +336,18 @@ export default function WebhookView(props: Props) {
         </Show>
       </header>
 
-      <section classList={{ "webhook-response": true, open: open() }} aria-label="Response to senders">
+      <Show when={live() && hook()}>
+        <TunnelLivePanel endpointId={id()} mode={mode()} secure={secure()} />
+      </Show>
+
+      <section classList={{ "webhook-response": true, open: open() }} aria-label={live() ? "Fallback response" : "Response to senders"}>
         <div class="webhook-section-head">
           <button type="button" class="hooks-toggle" aria-expanded={open()} onClick={() => {
             setOpen(!open());
             responseOpen.set(id(), open());
           }}>
             <Icon name="chevron" class={open() ? "hooks-chevron open" : "hooks-chevron"} size={14} />
-            <span class="webhook-section-title">Response to senders</span>
+            <span class="webhook-section-title">{live() ? "Fallback response (used when the tunnel is offline)" : "Response to senders"}</span>
           </button>
           <span class="muted small">{hook() ? `${hook()!.resp_status}` : ""}</span>
           <span class="row-spacer" />
@@ -335,7 +373,10 @@ export default function WebhookView(props: Props) {
                 ariaLabel="Response body" placeholder="Empty body"
                 onChange={(t) => edit(() => setBody(t))} />
             </div>
-            <p class="muted small">Sent back as-is to every sender; {"{{variables}}"} are not resolved here.</p>
+            <p class="muted small">
+              {live() ? "Sent as-is when no app answers in time (offline, paused, timed out); " : "Sent back as-is to every sender; "}
+              {"{{variables}}"} are not resolved here.
+            </p>
           </div>
         </Show>
       </section>
@@ -387,6 +428,9 @@ export default function WebhookView(props: Props) {
                           </Show>
                         </span>
                         <span title="Source IP">{c.source_ip}</span>
+                        <Show when={captureChip(c, now())}>
+                          {(chip) => <span classList={{ "capture-chip": true, [chip().kind]: true }} title={chip().title}>{chip().text}</span>}
+                        </Show>
                         <span class="history-row-time" title={new Date(c.received_at).toLocaleString()}>{relativeTime(c.received_at, now())}</span>
                       </span>
                     </span>

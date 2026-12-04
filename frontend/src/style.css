@@ -5922,3 +5922,276 @@ body.tab-dragging * {
   margin: 6px 0 0;
   padding-left: 18px;
 }
+
+/* ---- Tunnels (live forwarding) ---- */
+
+/* The tunnel dot: gray = off / paused, amber pulse = connecting / retrying, the
+   quality band while connected. A text label always accompanies it. */
+.tunnel-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.tunnel-dot.paused {
+  background: var(--muted);
+  box-shadow: none;
+}
+
+.tunnel-dot.connecting {
+  background: var(--warn);
+  box-shadow: none;
+}
+
+.tunnel-dot.good {
+  background: var(--band-good);
+  box-shadow: none;
+}
+
+.tunnel-dot.fair {
+  background: var(--band-fair);
+  box-shadow: none;
+}
+
+.tunnel-dot.poor {
+  background: var(--band-poor);
+  box-shadow: none;
+}
+
+.tunnel-dot.pulse {
+  animation: listen-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tunnel-dot.pulse {
+    animation: none;
+  }
+}
+
+.tunnel-label {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tunnel-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.tunnel-live {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.tunnel-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tunnel-status {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tunnel-prompt {
+  margin: 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--warn);
+  background: var(--client-soft);
+}
+
+.tunnel-target {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tunnel-target-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tunnel-target-field input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+}
+
+.tunnel-target p {
+  margin: 2px 0 0;
+}
+
+.tunnel-ping {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding-top: 6px;
+  border-top: 1px solid var(--row-border);
+}
+
+.tunnel-ping-now {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.tunnel-ping-value {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tunnel-ping-stats {
+  font-variant-numeric: tabular-nums;
+}
+
+.tunnel-band {
+  padding: 1px 7px;
+  border-radius: 10px;
+  border: 1px solid currentColor;
+  font-variant-numeric: tabular-nums;
+}
+
+.tunnel-band.none {
+  color: var(--muted);
+}
+
+.band-good {
+  color: var(--band-good);
+}
+
+.band-fair {
+  color: var(--band-fair);
+}
+
+.band-poor {
+  color: var(--band-poor);
+}
+
+.tunnel-spark {
+  margin-left: auto;
+}
+
+.tunnel-spark path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.tunnel-spark path.band-good {
+  stroke: var(--band-good);
+}
+
+.tunnel-spark path.band-fair {
+  stroke: var(--band-fair);
+}
+
+.tunnel-spark path.band-poor {
+  stroke: var(--band-poor);
+}
+
+/* Capture chips: tunneled / static / fallback (measured values only). */
+.capture-chip {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--hover-strong);
+  color: var(--text);
+}
+
+.capture-chip.tunnel {
+  background: var(--accent-soft);
+}
+
+.capture-chip.fallback {
+  background: var(--client-soft);
+  color: var(--client);
+}
+
+.capture-sections {
+  border-bottom: 1px solid var(--row-border);
+}
+
+.capture-extra {
+  overflow-y: auto;
+  padding: 4px 14px 12px;
+}
+
+.capture-timings h4,
+.capture-response h4 {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--table-head);
+}
+
+.capture-timing {
+  width: 100%;
+  max-width: 560px;
+  border-collapse: collapse;
+}
+
+.capture-timing th {
+  width: 130px;
+  padding: 3px 8px 3px 0;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.capture-timing-bar-cell {
+  padding: 3px 8px;
+}
+
+.capture-timing-bar {
+  display: block;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.capture-timing-ms {
+  width: 80px;
+  padding: 3px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.capture-response-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.capture-response-status {
+  font-size: 16px;
+}
+
+.capture-response-body {
+  min-height: 160px;
+}
+
+.capture-chip.pending {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+}

@@ -43,8 +43,9 @@ type App struct {
 	importMu   sync.Mutex     // one Postman import at a time
 	clipboard  clipboardFunc  // system clipboard (tests replace it)
 	historyDoc historyDocCache
-	captures   captureCache // the capture the webhook detail view shows
-	examples   exampleCache // the examples opened in Examples sub-tabs (examples.go)
+	captures   captureCache   // the capture the webhook detail view shows
+	examples   exampleCache   // the examples opened in Examples sub-tabs (examples.go)
+	tunnels    *tunnelRuntime // live tunnels (tunnels.go)
 
 	quitMu   sync.Mutex
 	quitting bool
@@ -108,6 +109,7 @@ func (a *App) startup(ctx context.Context) {
 		defer close(a.authReady)
 		st := a.session.Check(ctx)
 		slog.Info("auth state", "state", st.State, "server", st.ServerURL)
+		a.startTunnels(ctx) // every configured live tunnel connects, no UI needed
 	}()
 }
 
@@ -123,6 +125,7 @@ func (a *App) init(ctx context.Context) error {
 	slog.Info("database ready", "path", path)
 	a.workspace = workspace.New(a.store)
 	a.envs = envs.New(a.store)
+	a.initTunnels()
 
 	a.session, err = session.NewManager(a.store, func(baseURL string) session.Client {
 		c := api.New(baseURL)
@@ -135,6 +138,7 @@ func (a *App) init(ctx context.Context) error {
 }
 
 func (a *App) shutdown(context.Context) {
+	a.stopTunnels()
 	if a.store == nil {
 		return
 	}
@@ -157,7 +161,11 @@ func (a *App) GetAuthState() session.AuthState {
 
 // Login authenticates against the server. Failures come back in Result.Error.
 func (a *App) Login(email, password string) session.Result {
-	return a.session.Login(a.ctx, strings.TrimSpace(email), password)
+	res := a.session.Login(a.ctx, strings.TrimSpace(email), password)
+	if res.Error == nil {
+		a.resyncSoon() // this machine's live tunnels connect
+	}
+	return res
 }
 
 // Register creates an account and logs in. Failures come back in Result.Error.
@@ -169,7 +177,9 @@ func (a *App) Register(email, password, name string) session.Result {
 func (a *App) Logout() session.AuthState {
 	a.responses.clear() // held response bodies belong to the session's data
 	a.examples.clear()
-	return a.session.Logout(a.ctx)
+	st := a.session.Logout(a.ctx)
+	a.resyncSoon() // logged out: every tunnel closes
+	return st
 }
 
 // GetSettings returns the user-editable settings.

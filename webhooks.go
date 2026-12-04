@@ -63,6 +63,24 @@ type CaptureDetail struct {
 	PreviewCut  bool                 `json:"preview_cut"`  // longer than the 256 KB preview
 	StoredBytes int64                `json:"stored_bytes"` // what the server kept (BodyTruncated: less than received)
 	Media       string               `json:"media"`
+	// Response is what the sender was sent (nil: not recorded — an older capture).
+	Response *CaptureResponse `json:"response"`
+	// Timings: measured values only (server + the app's, when tunneled); nil on old captures.
+	Timings *api.CaptureTimings `json:"timings"`
+}
+
+// CaptureResponse is the snapshot of the response a capture was answered with,
+// previewed like a body (256 KB, pretty JSON, media kind).
+type CaptureResponse struct {
+	Status     int32                `json:"status"`
+	Headers    []api.CapturedHeader `json:"headers"`
+	Body       string               `json:"body"`
+	RawBody    string               `json:"raw_body"`
+	Formatted  bool                 `json:"formatted"`
+	PreviewCut bool                 `json:"preview_cut"`
+	Size       int64                `json:"size"`      // as sent
+	Truncated  bool                 `json:"truncated"` // the server kept less than was sent (1 MiB)
+	Media      string               `json:"media"`
 }
 
 type CaptureDetailResult struct {
@@ -257,6 +275,29 @@ func captureDetail(c api.Capture) *CaptureDetail {
 	}
 	if len(c.Body) == 0 {
 		d.Media = engine.MediaNone
+	}
+	d.Timings = c.CaptureTimings
+	if c.ResponseRecorded() {
+		ct := ""
+		for _, h := range c.RespHeaders {
+			if strings.EqualFold(h.Key, "Content-Type") {
+				ct = h.Value
+				break
+			}
+		}
+		r := &CaptureResponse{Status: *c.RespStatus, Headers: c.RespHeaders, Size: c.RespBodySize, Truncated: c.RespTruncated,
+			Media: engine.MediaNone}
+		if r.Headers == nil {
+			r.Headers = []api.CapturedHeader{}
+		}
+		if len(c.RespBody) > 0 {
+			r.Media = engine.MediaKind(ct, c.RespBody)
+			if r.Media == engine.MediaNone {
+				pv := engine.PreviewBody(c.RespBody, int64(len(c.RespBody)), ct)
+				r.Body, r.RawBody, r.Formatted, r.PreviewCut = pv.Body, pv.RawBody, pv.Formatted, pv.Truncated
+			}
+		}
+		d.Response = r
 	}
 	return d
 }
