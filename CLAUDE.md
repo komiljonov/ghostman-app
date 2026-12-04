@@ -516,6 +516,17 @@ Postman-style shell, logged in:
   Escape clears. Creates are queued in order (typing ahead is safe).
 - **Icons**: inline SVGs on a 16 px grid in `components/Icon.tsx` (one component, `currentColor`,
   no icon font or package). Add shapes there; no text glyphs as icons.
+- **Brand** (Ghostman): the MARK (a ghost, 64×64 filled path `GHOST_MARK_PATH` in `src/iconPaths.ts`, rendered by
+  `components/BrandMark.tsx`, `currentColor`): top bar 20 px + the wordmark `ghostman` (lowercase as a logo,
+  "Ghostman" in sentences), Login / Register / Unreachable 56 px above the title, empty states (empty pane,
+  empty tree) muted at low emphasis (`.empty-mark`; `flex: none` — a bare svg in a flex column shrinks to 0).
+  Type: Space Grotesk 600 (`@fontsource/space-grotesk`, latin-600 woff2 bundled by Vite — never loaded from the
+  network; `--display`) for the wordmark and the auth titles only; body text stays the system font. Palette
+  (tokens.css only): dark Ink #0f1117 bg · Night #171a23 panels · Ghost #f5f5f2 text · Mist #8a90a6 secondary ·
+  Spectral #7b83ff accent (Ink text on it); light Ghost bg · white panels · Ink text · Mist darkened #565c70 ·
+  Spectral Deep #4f56d9 accent (Spectral fails contrast on light). Accent = links, focus ring, primary
+  button, active tab. Status / method / {{var}} / timing colors are NOT brand colors (status only). Every text
+  pair in use is ≥ 4.5:1. App icon: `build/appicon.png` + `build/windows/icon.ico`.
 - **`{{var}}` resolution** happens in Go at send time (`internal/engine/resolve.go` is the
   single source of truth, with its spec comment and table test): exact, case-sensitive
   keys; unknown keys and secrets without a local value stay literal and are reported
@@ -560,7 +571,7 @@ Postman-style shell, logged in:
   Edit (saved through `SetVariableValue`, so it stays local); an unresolved var with an active
   env offers "Create in <env>" (creates a regular variable). Edit pins the tooltip (stays open
   without the pointer); Enter or blur saves, Esc cancels; the env context is re-fetched after.
-- **Theme**: System / Dark / Light in Settings, stored locally (settings key `theme`, bound
+- **Theme** (palette: see Brand): System / Dark / Light in Settings, stored locally (settings key `theme`, bound
   `GetTheme`/`SetTheme`, works logged out); `<html data-theme>` selects a token set and
   "system" follows `prefers-color-scheme` live (`src/theme.ts`). **Every color is a design
   token in `src/tokens.css`** (CodeMirror theme and syntax colors included): no hex/rgb/hsl/

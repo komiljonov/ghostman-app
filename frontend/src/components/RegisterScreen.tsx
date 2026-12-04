@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import BrandMark from "./BrandMark";
 import { Register } from "../../wailsjs/go/main/App";
 import { setAuthState } from "../authStore";
 import FormError from "./FormError";
@@ -36,6 +37,7 @@ export default function RegisterScreen(props: Props) {
         <GearButton onClick={props.onOpenSettings} />
       </div>
       <form class="auth-card" onSubmit={submit}>
+        <BrandMark size={56} class="auth-mark" label="ghostman" />
         <h1>Create your account</h1>
         <label class="field">
           <span>Name</span>
