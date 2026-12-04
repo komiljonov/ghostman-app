@@ -27,6 +27,7 @@ import { examplesTabLabel } from "../examplesModel";
 import { exampleCount } from "../examplesStore";
 import ExamplesPanel from "./ExamplesPanel";
 import { DEFAULT_BODY_CHOICE } from "../viewChoice";
+import { SERVER_CHANGED_NOTICE } from "../agentChanges";
 
 interface Props {
   tab: TabState;
@@ -177,6 +178,16 @@ export default function RequestEditor(props: Props) {
                 <SaveIndicator state={props.tab.save} error={props.tab.saveError}
                   onRetry={() => void props.controller.retrySave(id())} />
               </div>
+              <Show when={props.tab.serverChanged}>
+                <p class="banner banner-dismissible banner-info server-changed" role="status">
+                  <span>{SERVER_CHANGED_NOTICE}</span>
+                  <button type="button" class="small" onClick={() => void props.controller.reloadFromServer(id())}
+                    title="Drop your unsaved edits and load the request as saved on the server">Reload</button>
+                  <button type="button" class="icon-button" aria-label="Dismiss" onClick={() => props.controller.dismissServerChanged(id())}>
+                    <Icon name="close" size={14} />
+                  </button>
+                </p>
+              </Show>
               <div class="section-content">
                 <Switch>
                   <Match when={props.tab.section === "params"}>

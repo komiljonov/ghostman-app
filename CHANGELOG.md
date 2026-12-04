@@ -8,6 +8,10 @@ both are missing or empty.
 
 ## Unreleased
 
+- **Agent access**: a local MCP server so code agents can browse, edit and send requests (Settings → Agent access).
+  Off by default; it listens on 127.0.0.1 only and needs a token. While it runs, an "MCP" badge shows in the top bar,
+  and history marks the requests an agent sent with an "agent" tag.
+
 ## 1.0.1 — 2026-12-04
 
 - **Request timeouts**: set a default in Settings, or override it per folder or request

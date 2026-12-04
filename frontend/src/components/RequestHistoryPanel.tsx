@@ -4,6 +4,7 @@ import { main } from "../../wailsjs/go/models";
 import { handleProblem } from "../authStore";
 import {
   canSaveAsExample, formatBytes, formatDuration, groupByDay, nextCursor, requestHistoryQuery, statusChip, timeOfDay,
+  agentTag, AGENT_TAG_TITLE,
 } from "../historyModel";
 import { focusHistory, historyTick } from "../historyStore";
 import { currentTree } from "../treeStore";
@@ -110,6 +111,7 @@ export default function RequestHistoryPanel(props: Props) {
                         <Show when={s.env_name} fallback={<span class="muted">No environment</span>}>
                           <span class="env-chip">{s.env_name}</span>
                         </Show>
+                        <Show when={agentTag(s.source)}>{(t) => <span class="agent-tag" title={AGENT_TAG_TITLE}>{t()}</span>}</Show>
                       </span>
                       <span class="req-history-note muted">{s.error}</span>
                       <span class="req-history-actions" title={saveTitle(s)} onClick={(e) => e.stopPropagation()}>

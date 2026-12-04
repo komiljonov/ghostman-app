@@ -91,6 +91,10 @@ export function hostPath(raw: string): string {
 }
 
 // A row's title: the request's name at send time, else host+path, else the raw URL.
+// The "agent" tag on a history row: sends an agent made through the MCP server.
+export const agentTag = (source: string | undefined) => (source === "agent" ? "agent" : undefined);
+export const AGENT_TAG_TITLE = "Sent by an agent through Agent access (MCP)";
+
 export function rowLabel(s: SummaryLike): string {
   if (s.request_name.trim()) return s.request_name.trim();
   return hostPath(s.url_resolved) || hostPath(s.url_template) || s.url_resolved || s.url_template;

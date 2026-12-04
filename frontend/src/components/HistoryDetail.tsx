@@ -1,6 +1,6 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { main } from "../../wailsjs/go/models";
-import { formatBytes, formatDuration, formRows, RequestForm, rowLabel, timeOfDay } from "../historyModel";
+import { AGENT_TAG_TITLE, agentTag, formatBytes, formatDuration, formRows, RequestForm, rowLabel, timeOfDay } from "../historyModel";
 import { BodyView, hasStructure, prettyFallback } from "../responseView";
 import { responseWrap, setResponseWrap } from "../uiPrefs";
 import Icon from "./Icon";
@@ -100,6 +100,7 @@ export default function HistoryDetail(props: Props) {
           <span>{new Date(s().created_at).toLocaleDateString()} {timeOfDay(s().created_at)}</span>
           <span>{formatDuration(s().duration_ms)}</span>
           <span>{s().env_name ? <span class="env-chip">{s().env_name}</span> : "No environment"}</span>
+          <Show when={agentTag(s().source)}>{(t) => <span class="agent-tag" title={AGENT_TAG_TITLE}>{t()}</span>}</Show>
           <Show when={resp()}>{(r) => <span>{formatBytes(r().body_size)}</span>}</Show>
           <Show when={resp()?.stored_truncated}>
             <span class="history-badge warn" title={`History kept the first ${formatBytes(resp()!.stored_bytes)} of ${formatBytes(resp()!.body_size)} (Settings → History)`}>

@@ -133,6 +133,9 @@ func MergeKeys(envs []api.Environment, perEnv [][]KeyInfo) []KeyInfo {
 // ErrNotFound is returned when a variable id is not in the environment.
 var ErrNotFound = &api.APIError{Status: 404, Code: "not_found", Message: "variable not found"}
 
+// ErrEnvNotFound is an environment id that is not one of the project's.
+var ErrEnvNotFound = &api.APIError{Status: 404, Code: "not_found", Message: "environment not found in this project"}
+
 // Manager implements the operations. It holds no state besides its store.
 type Manager struct {
 	store Store
@@ -219,6 +222,32 @@ func (m *Manager) VarMap(ctx context.Context, c Client, projectID string) (map[s
 		return nil, EnvContext{}, err
 	}
 	return BuildMap(ec.Variables), ec, nil
+}
+
+// VarMapFor is VarMap for a named environment ("" = the active one). The
+// active environment stays as it is; the returned context names envID as its
+// active one. An id that is not one of the project's environments → ErrEnvNotFound.
+func (m *Manager) VarMapFor(ctx context.Context, c Client, projectID, envID string) (map[string]string, EnvContext, error) {
+	if envID == "" {
+		return m.VarMap(ctx, c, projectID)
+	}
+	envs, err := c.ListEnvironments(ctx, projectID)
+	if err != nil {
+		return nil, EnvContext{}, err
+	}
+	out := EnvContext{Environments: envs, Variables: []VariableView{}, Keys: []KeyInfo{}}
+	for _, e := range envs {
+		if e.ID == envID {
+			out.ActiveID, out.ActiveName = e.ID, e.Name
+		}
+	}
+	if out.ActiveID == "" {
+		return nil, EnvContext{}, ErrEnvNotFound
+	}
+	if out.Variables, err = m.Variables(ctx, c, envID); err != nil {
+		return nil, EnvContext{}, err
+	}
+	return BuildMap(out.Variables), out, nil
 }
 
 // BuildMap turns variable views into the map the resolver uses.

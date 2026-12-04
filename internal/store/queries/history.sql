@@ -4,8 +4,8 @@ INSERT INTO history (
     env_id, env_name, req_headers_json, req_params_json, req_body_json,
     req_headers_resolved_json, req_body_resolved, status, duration_ms, error,
     resp_headers_json, resp_body, resp_body_size, resp_truncated, timings_json, req_auth_json, console_json,
-    proxy_label
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    proxy_label, source
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: ListHistoryPage :many
@@ -14,7 +14,7 @@ RETURNING id;
 -- substring via instr - no wildcards to escape); keyset pagination on
 -- (created_at, id) - before_created = 0 starts at the newest.
 SELECT id, created_at, project_id, request_id, request_name, method, url_template, url_resolved,
-       env_name, status, duration_ms, error, resp_body_size, resp_truncated
+       env_name, status, duration_ms, error, resp_body_size, resp_truncated, source
 FROM history
 WHERE (CAST(sqlc.arg(project_id) AS TEXT) = '' OR project_id = sqlc.arg(project_id))
   AND (CAST(sqlc.arg(request_id) AS TEXT) = '' OR request_id = sqlc.arg(request_id))

@@ -194,6 +194,10 @@ export function GenerateCodeForRequest(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GenerateCodeForRequest'](arg1, arg2, arg3, arg4);
 }
 
+export function GetAgentAccess() {
+  return window['go']['main']['App']['GetAgentAccess']();
+}
+
 export function GetAuthState() {
   return window['go']['main']['App']['GetAuthState']();
 }
@@ -450,6 +454,10 @@ export function ReconnectTunnel(arg1) {
   return window['go']['main']['App']['ReconnectTunnel'](arg1);
 }
 
+export function RegenerateAgentToken() {
+  return window['go']['main']['App']['RegenerateAgentToken']();
+}
+
 export function Register(arg1, arg2, arg3) {
   return window['go']['main']['App']['Register'](arg1, arg2, arg3);
 }
@@ -580,6 +588,14 @@ export function SendRequest(arg1, arg2, arg3, arg4) {
 
 export function SetActiveEnvironment(arg1, arg2) {
   return window['go']['main']['App']['SetActiveEnvironment'](arg1, arg2);
+}
+
+export function SetAgentAccessEnabled(arg1) {
+  return window['go']['main']['App']['SetAgentAccessEnabled'](arg1);
+}
+
+export function SetAgentAccessPort(arg1) {
+  return window['go']['main']['App']['SetAgentAccessPort'](arg1);
 }
 
 export function SetBulkMode(arg1, arg2) {

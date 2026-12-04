@@ -103,6 +103,8 @@ export function GenerateCode(arg1:string,arg2:string,arg3:api.RequestDraft,arg4:
 
 export function GenerateCodeForRequest(arg1:string,arg2:string,arg3:main.SendOptions,arg4:main.CodegenOptions):Promise<main.CodeSnippetResult>;
 
+export function GetAgentAccess():Promise<main.AgentAccessResult>;
+
 export function GetAuthState():Promise<session.AuthState>;
 
 export function GetCaptureDetail(arg1:string,arg2:number):Promise<main.CaptureDetailResult>;
@@ -231,6 +233,8 @@ export function PreviewJWT(arg1:string,arg2:api.Auth):Promise<main.JWTPreviewRes
 
 export function ReconnectTunnel(arg1:string):Promise<void>;
 
+export function RegenerateAgentToken():Promise<main.AgentAccessResult>;
+
 export function Register(arg1:string,arg2:string,arg3:string):Promise<session.Result>;
 
 export function RejectInvitation(arg1:string):Promise<main.EmptyResult>;
@@ -296,6 +300,10 @@ export function SelectTeam(arg1:string):Promise<main.WorkspaceResult>;
 export function SendRequest(arg1:string,arg2:string,arg3:api.RequestDraft,arg4:main.SendOptions):Promise<main.SendResult>;
 
 export function SetActiveEnvironment(arg1:string,arg2:string):Promise<main.EnvContextResult>;
+
+export function SetAgentAccessEnabled(arg1:boolean):Promise<main.AgentAccessResult>;
+
+export function SetAgentAccessPort(arg1:number):Promise<main.AgentAccessResult>;
 
 export function SetBulkMode(arg1:string,arg2:boolean):Promise<main.EmptyResult>;
 

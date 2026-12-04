@@ -24,6 +24,7 @@ import {
   activateTab, activeTab, allGroups, allTabs, closeTab, enforceMinimums, findGroup, focusedGroup, focusGroup, groupOf, Layout,
   moveTab, openTab, resetSizes, resize, Side, singleGroup, splitGroup,
 } from "./layoutTree";
+import { OpenTab } from "./agentChanges";
 import { applyDrop, DropTarget } from "./dropZone";
 import { closeEach, CloseMode, cycleKey, ENV_LIST, CHANGELOG, HISTORY, syncEnvTabs, syncNamedTabs, TabKind, TabRef, tabKey, tabsToClose } from "./tabModel";
 
@@ -88,6 +89,9 @@ export interface TabState {
   // Timing of the last send's hops (also after a failed send); reset by every send.
   hops: engine.Hop[];
   responseShare: number; // fraction of the editor height given to the response
+  // An agent changed this request on the server while the tab had unsaved edits:
+  // the draft is kept and a notice offers Reload (agentChanges.ts).
+  serverChanged?: boolean;
   // View-mode choices of this tab's detail views (viewChoice.ts): CONTAINER state,
   // kept across item switches for as long as the tab is open; undefined = defaults.
   historyView?: HistoryChoice; // the History tab's entry detail
@@ -557,6 +561,23 @@ export function createTabsController(projectId: string, hooks: TabsHooks) {
     },
     // The proxy a request resolves to (null = direct): the panel's proxy option.
     proxyOf: (id: string) => hooks.proxy(id),
+
+    // Open tabs as the agent-change rules see them (agentChanges.ts).
+    openTabsForAgent: (): OpenTab[] => state.tabs.map((t) => ({
+      key: t.key, kind: t.kind, id: t.id, name: t.name,
+      unsaved: t.kind === "request" && (!!savers.get(t.id)?.hasUnsaved() || t.save === "error"),
+    })),
+    // Re-reads a request tab from the server, dropping its draft (an agent changed
+    // it; Reload in the "changed on server" notice). The response stays.
+    async reloadFromServer(id: string) {
+      if (!tab(id)) return;
+      savers.get(id)?.dispose();
+      savers.delete(id);
+      update(id, (t) => (t.serverChanged = false));
+      await load(id);
+    },
+    markServerChanged: (id: string) => update(id, (t) => (t.serverChanged = true)),
+    dismissServerChanged: (id: string) => update(id, (t) => (t.serverChanged = false)),
 
     // Keeps tabs in line with the tree: renames relabel, deleted requests close.
     syncWithTree(requests: Map<string, { name: string }>) {

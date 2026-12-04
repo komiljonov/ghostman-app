@@ -175,6 +175,36 @@ app's built-in default.
 - If the server cannot be reached, the app shows a "Cannot reach server" screen with the URL,
   the reason, and an inline field to fix it; wrong credentials are shown under the login form.
 
+## Use with Claude Code
+
+Ghostman can run a local MCP server so a code agent (Claude Code or any MCP client) can work in the
+project open in the app. It can browse and edit the folders and requests, manage environments and
+proxies, send requests and read history, examples and tunnel captures.
+
+1. Settings → **Agent access (MCP)** → tick **Let code agents use Ghostman**. The server listens on
+   `http://127.0.0.1:7411/mcp` (the port can be changed; it never listens on other interfaces).
+2. Click **Copy command** and run it in a terminal:
+
+   ```sh
+   claude mcp add --transport http ghostman http://127.0.0.1:7411/mcp --header "Authorization: Bearer <token>"
+   ```
+
+3. Keep the app open and signed in. The tools act on the project open in the app, and the app's
+   views follow what the agent changes.
+
+What an agent can and cannot do:
+
+- It can read, change and **delete** folders, requests, environments, variables, examples and proxies.
+  Deletes take effect at once, for the whole team, and there is no confirmation step.
+- Its sends run exactly like yours, with **your local secret values**. The response comes back to
+  the agent unmasked. They appear in History with an "agent" tag.
+- It can never read secret variable values or proxy passwords, and it can never change a
+  variable's secret flag. Snippets keep `{{variables}}`, and history entries mask secrets.
+- It has no access to projects, teams, members, invitations, your account, the app's settings,
+  updates, clearing history, or tunnel control.
+- **Regenerate** the token to cut off every agent at once. The old token stops working immediately.
+  Turning the switch off stops the server.
+
 ## Releasing
 
 **Step-by-step guide: [ReadMeRelease.md](ReadMeRelease.md)** (how to release, fix a failed run, yank).

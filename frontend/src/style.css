@@ -6378,3 +6378,103 @@ body.tab-dragging * {
 .settings-number {
   width: 96px;
 }
+
+/* ---- Agent access (MCP) ---- */
+.agent-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font: 700 10px/16px var(--mono);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.agent-indicator:hover,
+.agent-indicator:focus-visible {
+  border-color: var(--ok-line);
+  color: var(--text);
+  background: var(--hover);
+}
+
+.agent-indicator-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.agent-access {
+  scroll-margin-top: 56px; /* below the modal's sticky title */
+}
+
+.agent-status {
+  margin: 0;
+}
+
+.agent-status.ok {
+  color: var(--ok);
+}
+
+.agent-status.muted {
+  color: var(--muted);
+}
+
+.agent-status.error {
+  color: var(--server);
+}
+
+.agent-token,
+.agent-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agent-token-label {
+  color: var(--muted);
+}
+
+.agent-token-value,
+.agent-command-text {
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--field-bg);
+  font: 12px/18px var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.agent-command-text {
+  flex: 1 1 100%;
+}
+
+.agent-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+}
+
+.agent-tag {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border: 1px solid var(--var-dynamic-line);
+  border-radius: 4px;
+  color: var(--var-dynamic);
+  background: var(--var-dynamic-soft);
+  font: 700 9px/15px var(--mono);
+  letter-spacing: 0.04em;
+}
+
+.server-changed {
+  margin: 6px 12px 0;
+}
