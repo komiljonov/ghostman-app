@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"ghostman/internal/updater"
 )
 
 const changelog = `# Changelog
@@ -341,5 +345,87 @@ func TestForeignProxyAnswer(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "something other than the Ghostman server") || strings.Contains(err.Error(), "<html>") {
 			t.Errorf("%d: %v", c.status, err)
 		}
+	}
+}
+
+// The GitHub Release copy: the server's bytes, verified, + SHA256SUMS + notes.
+func TestMirror(t *testing.T) {
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	files := map[string][]byte{"windows/amd64": []byte("win-binary"), "linux/amd64": []byte("linux-binary")}
+	yanked, tamper, newer := false, false, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/releases" {
+			var as []map[string]any
+			for p, b := range files {
+				goos, arch, _ := strings.Cut(p, "/")
+				sum := sha256.Sum256(b)
+				as = append(as, map[string]any{"os": goos, "arch": arch, "size": len(b), "sha256": hex.EncodeToString(sum[:]),
+					"signature": base64.StdEncoding.EncodeToString(ed25519.Sign(key, b)), "url": "/api/v1/releases/1.4.0/download/" + p})
+			}
+			list := []map[string]any{{"version": "1.4.0", "notes": "- **Tunnels**", "yanked": yanked, "assets": as}}
+			if newer {
+				list = append(list, map[string]any{"version": "1.10.0", "notes": "n", "assets": []any{}})
+			}
+			_ = json.NewEncoder(w).Encode(list)
+			return
+		}
+		b, ok := files[strings.TrimPrefix(r.URL.Path, "/api/v1/releases/1.4.0/download/")]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if tamper {
+			b = append([]byte("X"), b[1:]...)
+		}
+		_, _ = w.Write(b)
+	}))
+	defer srv.Close()
+	c := updater.NewClientWith(srv.URL, srv.Client())
+
+	dir := t.TempDir()
+	names, err := Mirror(context.Background(), c, "1.4.0", pub, dir)
+	if err != nil || strings.Join(names, ",") != "ghostman-linux-amd64,ghostman-windows-amd64.exe" {
+		t.Fatalf("%v %v", names, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "ghostman-windows-amd64.exe")); string(b) != "win-binary" {
+		t.Fatalf("windows = %q", b)
+	}
+	sums, _ := os.ReadFile(filepath.Join(dir, "SHA256SUMS"))
+	lsum := sha256.Sum256([]byte("linux-binary"))
+	if !strings.HasPrefix(string(sums), hex.EncodeToString(lsum[:])+"  ghostman-linux-amd64\n") || strings.Count(string(sums), "\n") != 2 {
+		t.Fatalf("SHA256SUMS:\n%s", sums)
+	}
+	if n, _ := os.ReadFile(filepath.Join(dir, "notes.md")); string(n) != "- **Tunnels**" {
+		t.Fatalf("notes = %q", n)
+	}
+	if l, _ := os.ReadFile(filepath.Join(dir, "latest")); string(l) != "true\n" {
+		t.Fatalf("latest = %q", l)
+	}
+	newer = true // a newer version exists: this one must not take GitHub's "Latest"
+	dir2 := t.TempDir()
+	if _, err := Mirror(context.Background(), c, "1.4.0", pub, dir2); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := os.ReadFile(filepath.Join(dir2, "latest")); string(l) != "false\n" {
+		t.Fatalf("latest with a newer release = %q", l)
+	}
+	newer = false
+
+	// A tampered download or a different key: refused, never mirrored.
+	tamper = true
+	if _, err := Mirror(context.Background(), c, "1.4.0", pub, t.TempDir()); !errors.Is(err, updater.ErrVerify) {
+		t.Fatalf("tampered: %v", err)
+	}
+	tamper = false
+	other, _, _ := ed25519.GenerateKey(rand.Reader)
+	if _, err := Mirror(context.Background(), c, "1.4.0", other, t.TempDir()); !errors.Is(err, updater.ErrVerify) {
+		t.Fatalf("wrong key: %v", err)
+	}
+	if _, err := Mirror(context.Background(), c, "9.9.9", pub, t.TempDir()); err == nil || !strings.Contains(err.Error(), "has no release 9.9.9") {
+		t.Fatalf("unknown: %v", err)
+	}
+	yanked = true
+	if _, err := Mirror(context.Background(), c, "1.4.0", pub, t.TempDir()); err == nil || !strings.Contains(err.Error(), "yanked") {
+		t.Fatalf("yanked: %v", err)
 	}
 }

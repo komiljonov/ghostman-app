@@ -217,8 +217,16 @@ server URL chosen in Settings.
      every `ghostman-<os>-<arch>[.exe]` and uploads them in ONE call, with the changelog
      section as the notes. The run's summary page lists, per platform, published / already
      published / not built (and why).
+   - **GitHub Release** — the same job then mirrors the update server's release to a GitHub
+     Release on the tag (`cmd/release mirror`): the server's bytes, verified with the app's public
+     key, plus `SHA256SUMS`, with the server's notes. The server stays the source of truth (a
+     re-run rebuilds every OS, and a rebuild is not byte-identical, so GitHub never gets the run's
+     own files). Add-only as well: attached files are left alone, `SHA256SUMS` is refreshed. A
+     version older than the newest one on the server never takes GitHub's "Latest" badge.
+     Downloads from GitHub are for manual installs (Linux: `chmod +x ghostman-linux-amd64`);
+     installed apps update from the server.
 5. Check: the in-app Release notes (or `GET https://api.ghostman.uz/api/v1/releases`) list the
-   version with both platforms.
+   version with both platforms, and the repository's Releases page has it.
 
 `DRY_RUN=1` only runs the checks. `LOCAL=1` builds this OS here and publishes it (no CI) — the
 same signing and upload, with `GHOSTMAN_SIGNING_KEY` (contents or a path) and
@@ -234,7 +242,9 @@ When one build failed (say Linux), the other OS is still published and the run's
 "linux/amd64 — not built" plus a warning. Fix the cause on `main`, then **Actions → release →
 Run workflow** with `version` = the same version (no `v`; or `gh workflow run release.yml -f
 version=1.4.0`). It rebuilds from the existing tag `v1.4.0` with the workflow from `main`, and
-publish adds only Linux — Windows is reported "already published" and left untouched.
+publish adds only Linux — Windows is reported "already published" and left untouched. The
+GitHub Release gets the Linux file the same way. The same manual run also creates a GitHub
+Release that is missing for a version that is already on the server.
 
 The re-run builds the TAG's code: a fix that needs a code change (not a workflow / runner fix)
 cannot go into that version — release a new one. Runs for one version queue up, they never
