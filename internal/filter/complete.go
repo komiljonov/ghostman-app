@@ -74,7 +74,7 @@ func Complete(ctx context.Context, doc *Doc, before string, explicit bool) Compl
 		}
 		return keyCompletion(ctx, doc, s, before, start, typed)
 	case prev == '@':
-		typed, start = "@"+typed, start-1
+		typed = "@" + typed
 	case typed == "" && !explicit:
 		return none
 	}
