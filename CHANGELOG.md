@@ -8,6 +8,8 @@ both are missing or empty.
 
 ## Unreleased
 
+## 1.0.3 — 2026-12-08
+
 - **jq filter suggestions**: the filter field suggests jq functions and the keys your response really has at that spot,
   also inside `select(…)`, `map(…)` and `{…}`. Tab completes, Ctrl+Space shows everything, Enter applies the filter.
 - jq filter brackets are colored in pairs, the pair at the cursor is highlighted, and a wrong bracket is marked red.
