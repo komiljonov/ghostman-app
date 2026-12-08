@@ -148,6 +148,23 @@ func (a *App) EvalHistoryFilter(id int64, query string) FilterResult {
 	return toFilterResult(r, err)
 }
 
+// CompleteResponseFilter suggests what can follow before (the query left of the
+// cursor): jq functions and the keys the tab's response has there. explicit =
+// Ctrl+Space. Without a usable body only functions are suggested.
+func (a *App) CompleteResponseFilter(tabID, before string, explicit bool) filter.Completion {
+	var doc *filter.Doc
+	if b, ok := a.responses.get(tabID); ok && b.parsed != nil {
+		doc, _ = b.parsed.get(b.data)
+	}
+	return filter.Complete(a.ctx, doc, before, explicit)
+}
+
+// CompleteHistoryFilter is CompleteResponseFilter for a history entry.
+func (a *App) CompleteHistoryFilter(id int64, before string, explicit bool) filter.Completion {
+	doc, _, _ := a.historyDocFor(id)
+	return filter.Complete(a.ctx, doc, before, explicit)
+}
+
 func (a *App) copyResult(r filter.Result, err error) EmptyResult {
 	if err != nil {
 		return EmptyResult{Error: &session.Problem{Kind: session.KindInvalid, Message: err.Error()}}

@@ -247,8 +247,8 @@ export default function AuthEditor(props: Props) {
       </Switch>
 
       <Show when={isExplicitAuth(props.auth.type)}>
-        <Show when={props.auth.type !== "jwt"}><p class="auth-hint">{AUTH_HINT}</p></Show>
-        <p class="auth-hint">
+        <Show when={props.auth.type !== "jwt"}><p class="auth-help">{AUTH_HINT}</p></Show>
+        <p class="auth-help">
           A header or query parameter you add yourself with the same name wins over the one built here.
         </p>
       </Show>

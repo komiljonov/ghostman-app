@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { EvalCaptureFilter, WarmCaptureFilter } from "../../wailsjs/go/main/App";
+import { CompleteCaptureFilter, EvalCaptureFilter, WarmCaptureFilter } from "../../wailsjs/go/main/App";
 import { main } from "../../wailsjs/go/models";
 import { formatBytes } from "../historyModel";
 import { BodyView, hasStructure, prettyFallback } from "../responseView";
@@ -143,7 +143,7 @@ export default function CaptureDetailView(props: Props) {
 
       <div class="history-section-body">
         <ResponseFilterBar query={fquery()} onQuery={setFquery} state={fstate()} onState={setFstate}
-          evaluate={(q) => EvalCaptureFilter(props.webhookId, s().id, q)}
+          evaluate={(q) => EvalCaptureFilter(props.webhookId, s().id, q)} complete={(q, all) => CompleteCaptureFilter(props.webhookId, s().id, q, all)}
           availability={hasBody() ? filterAvailability({ ...like(), media: d().media }) : { enabled: false, title: "No body" }}
           onCopy={() => props.onCopyFiltered(fquery())} onWarm={() => void WarmCaptureFilter(props.webhookId, s().id)} />
         <Show when={part() === "body"} fallback={

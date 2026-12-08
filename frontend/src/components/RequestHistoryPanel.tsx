@@ -107,13 +107,13 @@ export default function RequestHistoryPanel(props: Props) {
                       <span class={`history-status st-${chip.cls}`}>{chip.text}</span>
                       <span class="req-history-dur">{formatDuration(s.duration_ms)}</span>
                       <span class="req-history-size muted">{s.error ? "" : formatBytes(s.resp_body_size)}</span>
-                      <span class="req-history-env">
+                      <span class="req-history-info">
                         <Show when={s.env_name} fallback={<span class="muted">No environment</span>}>
-                          <span class="env-chip">{s.env_name}</span>
+                          <span class="env-chip" title={s.env_name}>{s.env_name}</span>
                         </Show>
                         <Show when={agentTag(s.source)}>{(t) => <span class="agent-tag" title={AGENT_TAG_TITLE}>{t()}</span>}</Show>
+                        <Show when={s.error}><span class="req-history-note muted">{s.error}</span></Show>
                       </span>
-                      <span class="req-history-note muted">{s.error}</span>
                       <span class="req-history-actions" title={saveTitle(s)} onClick={(e) => e.stopPropagation()}>
                         <button type="button" class="toolbar-icon" aria-label="Save as example" disabled={!canSave(s).ok}
                           onClick={() => setSavingExample(s.id)}><Icon name="bookmark" size={14} /></button>

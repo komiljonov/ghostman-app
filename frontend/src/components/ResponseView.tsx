@@ -1,7 +1,7 @@
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { unresolvedBanner } from "../dynamicVars";
 import {
-  CopyFilteredResult, EvalResponseFilter, SaveFilteredResponseToFile, SaveResponseToFile, WarmResponseFilter,
+  CopyFilteredResult, CompleteResponseFilter, EvalResponseFilter, SaveFilteredResponseToFile, SaveResponseToFile, WarmResponseFilter,
 } from "../../wailsjs/go/main/App";
 import { filterAvailability, filterDisplay, saveChoices } from "../responseFilter";
 import ResponseFilterBar from "./ResponseFilterBar";
@@ -244,7 +244,7 @@ export default function ResponseView(props: Props) {
 
       <ResponseFilterBar query={props.tab.draft.response_filter} onQuery={(q) => props.onFilterQuery(q)}
         state={props.tab.filter} onState={(s) => props.onView((t) => (t.filter = s))}
-        evaluate={(q) => EvalResponseFilter(props.tab.id, q)}
+        evaluate={(q) => EvalResponseFilter(props.tab.id, q)} complete={(q, all) => CompleteResponseFilter(props.tab.id, q, all)}
         availability={filterAvailability(shown())} onCopy={() => void copyFiltered()}
         onWarm={() => void WarmResponseFilter(props.tab.id)} />
       <div class="response-content">

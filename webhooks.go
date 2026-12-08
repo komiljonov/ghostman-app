@@ -351,6 +351,15 @@ func (a *App) EvalCaptureFilter(webhookID string, captureID int64, query string)
 	return toFilterResult(a.captureFilter(webhookID, captureID, query))
 }
 
+// CompleteCaptureFilter is CompleteResponseFilter for a capture's body.
+func (a *App) CompleteCaptureFilter(webhookID string, captureID int64, before string, explicit bool) filter.Completion {
+	var doc *filter.Doc
+	if c, parsed, err := a.captureFor(webhookID, captureID); err == nil {
+		doc, _ = parsed.get(c.Body)
+	}
+	return filter.Complete(a.ctx, doc, before, explicit)
+}
+
 // WarmCaptureFilter parses the capture's body in the background.
 func (a *App) WarmCaptureFilter(webhookID string, captureID int64) {
 	go func() {

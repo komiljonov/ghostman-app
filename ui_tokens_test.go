@@ -43,3 +43,22 @@ func TestNoColorLiteralsOutsideTokens(t *testing.T) {
 		t.Fatalf("color literals outside tokens.css (use a var(--token)):\n%s", strings.Join(bad, "\n"))
 	}
 }
+
+// Text below 11px is hard to read for many people: 12px is the floor for text,
+// 11px for bold tags, counters and glyphs.
+func TestMinimumFontSize(t *testing.T) {
+	size := regexp.MustCompile(`(?:font(?:-size)?:[^;{}]*?|fontSize:\s*")\b(\d+(?:\.\d+)?)px`)
+	for _, name := range []string{"style.css", "codemirror.ts", "responseViewer.ts"} {
+		raw, err := os.ReadFile(filepath.Join("frontend", "src", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(raw), "\n") {
+			if m := size.FindStringSubmatch(line); m != nil {
+				if px, _ := strconv.ParseFloat(m[1], 64); px < 11 {
+					t.Errorf("%s:%d: font size below 11px: %s", name, i+1, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+}
