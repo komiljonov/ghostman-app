@@ -278,7 +278,7 @@ export default function ProjectTree(props: Props) {
         </div>
         <FormError message={rootError() || loadError()} />
         <Show when={loaded()} fallback={<Show when={!loadError()}><p class="placeholder small tree-note">Loading…</p></Show>}>
-          <Show when={view.root.length > 0} fallback={<div class="tree-empty"><BrandMark size={32} class="empty-mark" /><p class="placeholder small tree-note">No requests yet — create one</p></div>}>
+          <Show when={view.root.length > 0} fallback={<div class="tree-start"><BrandMark size={32} class="empty-mark" /><p class="placeholder small tree-note">No requests yet — create one</p></div>}>
             <ul class="tree" role="tree" aria-label="Folders and requests" tabIndex={0} ref={treeEl}
               aria-activedescendant={selectedId() && (nodeById(selectedId()) || exampleById(selectedId())) ? `tree-row-${selectedId()}` : undefined}
               onKeyDown={onTreeKey} onPointerDown={drag.onPointerDown}>

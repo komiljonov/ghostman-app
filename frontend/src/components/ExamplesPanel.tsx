@@ -161,7 +161,7 @@ export default function ExamplesPanel(props: Props) {
             {(l) => (
               <Show when={l().length > 0} fallback={
                 <p class="placeholder small examples-empty">
-                  No examples yet. Send the request, then <Icon name="bookmark" size={14} /> <strong>Save as example</strong> in the
+                  No examples yet. Send the request, then <Icon name="bookmark" class="inline" size={14} /> <strong>Save as example</strong> in the
                   response toolbar (or from a History entry).
                 </p>
               }>

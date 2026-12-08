@@ -345,6 +345,15 @@ Postman-style shell, logged in:
   literal — no {{vars}}), saved by the autosave; a new response auto-applies a saved filter
   (`shouldAutoApply`); the history detail starts empty. The ? popover holds 6 examples (click to use) and links to the
   jq manual / tutorial (`FILTER_DOCS`, opened with the runtime's `BrowserOpenURL`).
+  **The field** is a one-line CodeMirror editor (`src/filterEditor.ts`, lazy; plain input until loaded) with rainbow
+  brackets (`src/rainbow.ts`, tested; `--bracket-1..5` by depth, pair at the cursor highlighted, a wrong closer red;
+  typing a closer steps over one that already closes). **Completion** is decided in Go (`filter.Complete`,
+  `internal/filter/complete.go` + the function list `functions.go`, checked against gojq's builtins; bound
+  `CompleteResponseFilter` / `…HistoryFilter` / `…CaptureFilter` with the text left of the cursor): a scanner works out
+  what "." is there (pipes, `as`, if … end, `{…}`, `\( )`, per-item arguments of map / sort_by / with_entries …), runs
+  that context on the parsed body (300 ms, first 200 outputs) and returns its keys with a value preview; arrays offer
+  `[]`, `[0]`, `[].key`; keys that are no identifier are inserted quoted. Tab completes (first or picked); Enter applies
+  the filter unless an option was picked with the arrows; Ctrl+Space shows all; Esc closes the popup, then ✕.
 - **Timing panel** (`TimingPanel.tsx`, model in `src/timingModel.ts`): the toolbar's duration is
   the trigger (dotted underline; disabled without hops, also enabled after a failed send). One
   section per hop — status · method · URL · total, a stacked bar in the phase tokens
@@ -458,6 +467,8 @@ Postman-style shell, logged in:
   heads, drop overlay, toasts) < `.modal-backdrop` 40 < dropdowns 50 < context menu 60. Checked at
   700 px with overflowing content (env, env list, proxy, webhook, history, examples, request
   Settings, folder Settings…, Settings).
+- **Text size**: text is ≥ 12 px; bold tags, counters and glyphs ≥ 11 px (`TestMinimumFontSize` fails below 11). A CSS
+  class name belongs to ONE kind of element: style.css is global, so grep a new name before using it.
 - **Row drag and drop is the ONE reorder mechanism** for flat lists (no ↑ / ↓ buttons or Move up / down
   menu entries anywhere): `src/rowDrag.ts` (pointer wiring) + `src/rowOrder.ts` (order math, `saveOrder`,
   `reorderByIndex`; both unit tested) + `RowDragLayer.tsx` (ghost + insertion line, a portal). Same feel as

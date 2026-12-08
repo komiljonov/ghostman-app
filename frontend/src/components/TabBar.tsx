@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { CloseMode } from "../tabModel";
 import { TabsController } from "../tabsController";
 import MethodBadge from "./MethodBadge";
@@ -25,6 +25,15 @@ export default function TabBar(props: Props) {
   const [menu, setMenu] = createSignal<{ key: string; x: number; y: number }>();
   const group = () => props.controller.group(props.groupId);
   const keys = () => group()?.tabs ?? [];
+  let bar: HTMLDivElement | undefined;
+
+  // The active tab is always in view (opened from the tree, Ctrl+Tab, a restore).
+  createEffect(() => {
+    // The names are tracked too: on a restore they load later and move the active tab.
+    keys().forEach((k) => props.controller.tabByKey(k)?.name);
+    if (!group()?.activeTabId) return;
+    requestAnimationFrame(() => bar?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  });
 
   // Values captured now: the menu closes (and its accessor dies) before the pick runs.
   const menuItems = (key: string): MenuEntry[] => {
@@ -50,7 +59,7 @@ export default function TabBar(props: Props) {
   };
 
   return (
-    <div classList={{ "tab-bar": true, focused: props.focused }} role="tablist" aria-label="Open tabs">
+    <div ref={bar} classList={{ "tab-bar": true, focused: props.focused }} role="tablist" aria-label="Open tabs">
       <For each={keys()}>
         {(key) => {
           const tab = () => props.controller.tabByKey(key);

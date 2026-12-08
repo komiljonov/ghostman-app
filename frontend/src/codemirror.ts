@@ -61,7 +61,7 @@ const tokenTheme = EditorView.theme({
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li:hover": { backgroundColor: "var(--hover-strong)" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--selection)", color: "var(--text)" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > completion-section": {
-    display: "block", padding: "5px 10px 2px", fontFamily: "system-ui, sans-serif", fontSize: "10.5px", fontWeight: "600",
+    display: "block", padding: "5px 10px 2px", fontFamily: "system-ui, sans-serif", fontSize: "12px", fontWeight: "600",
     letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--muted)", borderBottom: "none", opacity: "1",
   },
   ".cm-completionLabel": { flex: "0 1 auto", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -866,7 +866,7 @@ const maskPlugin = ViewPlugin.fromClass(class {
 }, { decorations: (v) => v.decorations });
 
 // Marks a programmatic setDoc, so the update listener does not echo it back.
-const externalChange = Annotation.define<boolean>();
+export const externalChange = Annotation.define<boolean>();
 
 export interface LineEditorHandle {
   refreshVars: () => void;
@@ -882,7 +882,7 @@ export interface LineEditorHandle {
   destroy: () => void;
 }
 
-const disabledExt = [
+export const disabledExt = [
   EditorView.editable.of(false),
   EditorState.readOnly.of(true),
   EditorView.editorAttributes.of({ class: "cm-disabled", "aria-disabled": "true" }),

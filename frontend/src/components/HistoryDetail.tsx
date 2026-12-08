@@ -14,7 +14,7 @@ import HistoryKVTable from "./HistoryKVTable";
 import MediaPreview from "./MediaPreview";
 import { MEDIA_VIEW_TITLE } from "../historyModel";
 import { authRows, effectiveName, normalizeAuth } from "../auth";
-import { EvalHistoryFilter, WarmHistoryFilter } from "../../wailsjs/go/main/App";
+import { CompleteHistoryFilter, EvalHistoryFilter, WarmHistoryFilter } from "../../wailsjs/go/main/App";
 import { filterAvailability, filterDisplay, FilterState, NO_FILTER, saveChoices } from "../responseFilter";
 import ResponseFilterBar from "./ResponseFilterBar";
 import ContextMenu from "./ContextMenu";
@@ -242,7 +242,7 @@ export default function HistoryDetail(props: Props) {
         </Show>
         <Show when={section() === "response"}>
           <ResponseFilterBar query={fquery()} onQuery={setFquery} state={fstate()} onState={setFstate}
-            evaluate={(q) => EvalHistoryFilter(s().id, q)}
+            evaluate={(q) => EvalHistoryFilter(s().id, q)} complete={(q, all) => CompleteHistoryFilter(s().id, q, all)}
             availability={filterAvailability(resp() ? { ...like()!, media: resp()!.media } : undefined)}
             onCopy={() => props.onCopyFiltered(fquery())} onWarm={() => void WarmHistoryFilter(s().id)} />
           <Show when={resp()} fallback={<p class="placeholder small">{noResponse}{s().error ? ` (${s().error})` : ""}</p>}>

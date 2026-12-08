@@ -96,6 +96,12 @@
   --syn-keyword: #c678dd;
   --syn-punct: #abb2bf;
   --syn-invalid: #f06a6a;
+  /* Rainbow brackets (jq filter bar), by depth */
+  --bracket-1: #ffd166;
+  --bracket-2: #ff7ac6;
+  --bracket-3: #5ac8fa;
+  --bracket-4: #7ee787;
+  --bracket-5: #c792ea;
 }
 
 :root[data-theme="light"] {
@@ -178,4 +184,9 @@
   --syn-keyword: #7a32b8;
   --syn-punct: #4a5160;
   --syn-invalid: #c4302b;
+  --bracket-1: #a15c00;
+  --bracket-2: #c2187a;
+  --bracket-3: #0b6bcb;
+  --bracket-4: #1f7a35;
+  --bracket-5: #7a32b8;
 }

@@ -76,6 +76,32 @@ export function saveChoices(s: FilterState): { id: "full" | "filtered"; label: s
   ];
 }
 
+// Completion (Go: filter.Complete): what Go returns, and the popup's group headers —
+// in the order the groups come, and only when there are two.
+export interface SuggestionLike {
+  label: string;
+  insert: string;
+  back: number;
+  kind: string; // key | function | keyword
+  detail: string;
+}
+export interface CompletionLike {
+  items: SuggestionLike[];
+  replace: number;
+}
+
+export function completionGroups(items: SuggestionLike[]) {
+  const isKey = (it: SuggestionLike) => it.kind === "key";
+  if (items.every(isKey) || !items.some(isKey)) return null;
+  const keysFirst = isKey(items[0]);
+  const keys = { name: "In this response", rank: keysFirst ? 0 : 1 };
+  const functions = { name: "jq", rank: keysFirst ? 1 : 0 };
+  return (it: SuggestionLike) => (isKey(it) ? keys : functions);
+}
+
+// The bar is one line; a query saved with line breaks (an agent's) reads the same with spaces.
+export const oneLine = (query: string) => query.replace(/[\r\n]+/g, " ");
+
 // The help popover's examples (static).
 export const FILTER_EXAMPLES: { query: string; what: string }[] = [
   { query: ".data[]", what: "every item of an array" },

@@ -201,7 +201,7 @@ export default function HistoryView(props: Props) {
   };
 
   return (
-    <div class="history-view">
+    <div class="history-frame"><div class="history-view">
       <div class="history-list-pane">
         <div class="history-filters" role="search">
           <label class="history-search">
@@ -259,7 +259,7 @@ export default function HistoryView(props: Props) {
                           <span class="history-row-sub muted">
                             <span class="history-row-time">{timeOfDay(s.created_at)}</span>
                             <span>{formatDuration(s.duration_ms)}</span>
-                            <Show when={s.env_name}><span class="env-chip">{s.env_name}</span></Show>
+                            <Show when={s.env_name}><span class="env-chip" title={s.env_name}>{s.env_name}</span></Show>
                             <Show when={agentTag(s.source)}>{(t) => <span class="agent-tag" title={AGENT_TAG_TITLE}>{t()}</span>}</Show>
                           </span>
                         </span>
@@ -305,6 +305,6 @@ export default function HistoryView(props: Props) {
             onSaved={(name) => flash(`Saved example “${name}”`)} onClose={() => setSavingExample(undefined)} />
         )}
       </Show>
-    </div>
+    </div></div>
   );
 }

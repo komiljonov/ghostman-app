@@ -8,6 +8,19 @@ both are missing or empty.
 
 ## Unreleased
 
+- **jq filter suggestions**: the filter field suggests jq functions and the keys your response really has at that spot,
+  also inside `select(…)`, `map(…)` and `{…}`. Tab completes, Ctrl+Space shows everything, Enter applies the filter.
+- jq filter brackets are colored in pairs, the pair at the cursor is highlighted, and a wrong bracket is marked red.
+- Fixed: the help texts under the Auth fields (request Auth tab and folder settings) were drawn at the right edge of the
+  window, over other controls.
+- History: environment names and the "agent" tag are no longer cut off while the row has room, and the text is larger.
+- Small text is larger across the app (method badges, hints, tooltips, menu shortcuts, counters).
+- Tunnels: the list of captured requests shows the content type and time in full instead of cutting them off.
+- A newly opened tab scrolls into view when the tab bar is full.
+- Settings opens at the top instead of scrolled down to the server URL.
+- Layout fixes: "Empty folder" rows in the tree, long URLs in history details, drag handles in the environment table,
+  spacing in the request's Settings tab, the empty Examples tab.
+
 ## 1.0.2 — 2026-12-05
 
 - **Agent access**: a local MCP server so code agents can browse, edit and send requests (Settings → Agent access).

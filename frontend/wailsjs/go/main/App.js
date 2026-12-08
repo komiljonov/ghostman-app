@@ -50,6 +50,18 @@ export function CodegenTargets() {
   return window['go']['main']['App']['CodegenTargets']();
 }
 
+export function CompleteCaptureFilter(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['CompleteCaptureFilter'](arg1, arg2, arg3, arg4);
+}
+
+export function CompleteHistoryFilter(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CompleteHistoryFilter'](arg1, arg2, arg3);
+}
+
+export function CompleteResponseFilter(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CompleteResponseFilter'](arg1, arg2, arg3);
+}
+
 export function ConfirmQuit() {
   return window['go']['main']['App']['ConfirmQuit']();
 }

@@ -1,7 +1,8 @@
-import { For, onCleanup } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import type { FilterEditorHandle } from "../filterEditor";
 import {
-  afterEval, Availability, createFilterRunner, FILTER_DOCS, FILTER_EXAMPLES, FILTER_PLACEHOLDER, filterDisplay, FilterResultLike,
-  FilterState, NO_FILTER,
+  afterEval, Availability, CompletionLike, createFilterRunner, FILTER_DOCS, FILTER_EXAMPLES, FILTER_PLACEHOLDER, filterDisplay,
+  FilterResultLike, FilterState, NO_FILTER,
 } from "../responseFilter";
 import { BrowserOpenURL } from "../../wailsjs/runtime/runtime";
 import Dropdown from "./Dropdown";
@@ -13,9 +14,10 @@ interface Props {
   state: FilterState;
   onState: (state: FilterState) => void;
   evaluate: (query: string) => Promise<FilterResultLike>; // Go: EvalResponseFilter / EvalHistoryFilter
+  complete: (before: string, explicit: boolean) => Promise<CompletionLike>; // Go: Complete…Filter
   availability: Availability;
   onCopy: () => void; // copies the whole result, Go-side
-  onWarm?: () => void; // the input got focus: Go starts parsing the body in the background
+  onWarm?: () => void; // the field got focus: Go starts parsing the body in the background
 }
 
 // The jq filter bar under the response toolbar (live response pane and history
@@ -23,7 +25,9 @@ interface Props {
 // anything but JSON. Typing evaluates 300 ms after the last keystroke (Enter at
 // once); an error mid-typing is a quiet hint and the last good result stays.
 // ✕ shows the full body again at once (no evaluation) and keeps the query —
-// editing it or Enter turns the result view back on.
+// editing it or Enter turns the result view back on. The field is a one-line
+// editor (filterEditor.ts: completion, rainbow brackets); a plain input stands in
+// until that lazy chunk has loaded.
 export default function ResponseFilterBar(props: Props) {
   const runner = createFilterRunner(
     (q) => props.evaluate(q),
@@ -52,26 +56,54 @@ export default function ResponseFilterBar(props: Props) {
     if (q.trim() !== "") void runner.now(q);
   };
 
+  const escape = () => {
+    if (display().mode === "full") return false;
+    props.onState({ ...props.state, active: false });
+    return true;
+  };
+
+  let host!: HTMLDivElement;
+  let fallback: HTMLInputElement | undefined;
+  let editor: FilterEditorHandle | undefined;
+  const [ready, setReady] = createSignal(false);
+  onMount(async () => {
+    const { createFilterEditor } = await import("../filterEditor");
+    if (!host.isConnected) return;
+    const hadFocus = document.activeElement === fallback;
+    editor = createFilterEditor(host, props.query, {
+      placeholder: FILTER_PLACEHOLDER,
+      ariaLabel: "Response filter (jq)",
+      disabled: !enabled(),
+      onChange: change,
+      onEnter: applyNow,
+      onEscape: escape,
+      onFocus: () => props.onWarm?.(),
+      complete: (before, explicit) => props.complete(before, explicit),
+    });
+    setReady(true);
+    if (hadFocus) editor.focus();
+  });
+  createEffect(() => {
+    const q = props.query; // another tab, an example, a reload
+    if (ready()) editor?.setDoc(q);
+  });
+  createEffect(() => {
+    const off = !enabled();
+    if (ready()) editor?.setDisabled(off);
+  });
+  onCleanup(() => editor?.destroy());
+
   return (
     <div class="filter-bar-wrap">
       <div classList={{ "filter-bar": true, disabled: !enabled(), active: display().mode !== "full" }}
         title={enabled() ? undefined : props.availability.title}>
         <span class="filter-bar-label" aria-hidden="true">jq</span>
-        <input type="text" class="filter-bar-input" spellcheck={false} autocomplete="off"
-          aria-label="Response filter (jq)" placeholder={FILTER_PLACEHOLDER}
-          value={props.query} disabled={!enabled()}
-          onFocus={() => props.onWarm?.()}
-          onInput={(e) => change(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              applyNow(e.currentTarget.value);
-            } else if (e.key === "Escape" && display().mode !== "full") {
-              e.preventDefault();
-              e.stopPropagation();
-              props.onState({ ...props.state, active: false });
-            }
-          }} />
+        <Show when={!ready()}>
+          <input type="text" class="filter-bar-input" spellcheck={false} autocomplete="off" ref={fallback}
+            aria-label="Response filter (jq)" placeholder={FILTER_PLACEHOLDER} value={props.query} disabled={!enabled()}
+            onFocus={() => props.onWarm?.()} onInput={(e) => change(e.currentTarget.value)} />
+        </Show>
+        <div classList={{ "filter-bar-host": true, ready: ready() }} ref={host} />
         <Dropdown triggerLabel="Filter examples" triggerClass="filter-bar-btn" align="right" menuRole="dialog"
           menuClass="filter-help" disabled={!enabled()} trigger={<span aria-hidden="true">?</span>}>
           {(close) => (
@@ -95,6 +127,7 @@ export default function ResponseFilterBar(props: Props) {
                   </button>
                 )}
               </For>
+              <p class="filter-help-tip muted">Suggestions appear as you type: Tab completes, Ctrl+Space shows all.</p>
               {/* Learn the query language: the official docs, in the system browser. */}
               <div class="filter-help-docs">
                 <For each={FILTER_DOCS}>

@@ -45,7 +45,12 @@ export default function SettingsModal(props: Props) {
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal<string>();
 
+  let form: HTMLFormElement | undefined;
+
   onMount(async () => {
+    // Logged in, the dialog opens at its top; the Server URL field (far below)
+    // takes the focus only when logged out, where it is what people come for.
+    if (loggedIn()) form?.focus({ preventScroll: true });
     const settings = await GetSettings();
     setOriginal(settings.serverUrl);
     setUrl(settings.serverUrl);
@@ -87,7 +92,7 @@ export default function SettingsModal(props: Props) {
 
   return (
     <div class="modal-backdrop" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
-      <form class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" onSubmit={save}
+      <form class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" onSubmit={save} tabIndex={-1} ref={form}
         onKeyDown={(e) => e.key === "Escape" && props.onClose()}>
         <h2 id="settings-title">Settings</h2>
         <label class="field">
@@ -137,14 +142,14 @@ export default function SettingsModal(props: Props) {
         </label>
         <p class="settings-hint">
           Used by requests and folders set to “Use global”, and wherever “Inherit” reaches the top. Per project,
-          on this machine only. Proxies are managed from the project menu (Manage proxies…).
+          on this machine only. Proxies are managed in the sidebar’s Proxies section.
         </p>
         <FormError message={proxyError()} />
         <HistorySettings />
         <AgentAccessSection focus={props.section === "agent"} />
         <label class="field">
           <span>Server URL</span>
-          <input type="text" spellcheck={false} autofocus={props.section !== "agent"} value={url()} disabled={confirming()}
+          <input type="text" spellcheck={false} autofocus={!loggedIn()} value={url()} disabled={confirming()}
             onInput={(e) => {
               setUrl(e.currentTarget.value);
               setError(undefined);
