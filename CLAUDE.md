@@ -981,6 +981,38 @@ Postman-style shell, logged in:
   bytes verified with the shipped key + SHA256SUMS + the server's notes; add-only; `--latest` only for the newest
   non-yanked version) — the update server stays the source of truth. macOS is deferred, never
   excluded: OS / arch are data everywhere (`darwin`, `universal` accepted by discovery).
+- **Windows installer** (NSIS via `wails build -nsis`: `build/windows/installer/project.nsi` — OURS; Wails re-renders
+  `wails_tools.nsh` from its own template on every `-nsis` build and writes `tmp/` (the WebView2 bootstrapper): both
+  generated, gitignored, never edited. Every Ghostman value is a `!define` in project.nsi BEFORE the include, which
+  wails_tools only fills when undefined; Wails' macros are used as they are). `Ghostman-Setup-<version>.exe`:
+  **per user, never elevated** (`RequestExecutionLevel user`, `%LOCALAPPDATA%\Programs\Ghostman`, every registry
+  write under HKCU) because the in-app updater replaces `Ghostman.exe` in place and must not need UAC; an admin scope
+  is a compile error. The version is read from the packaged exe (`--version`, `!system` at compile time — ONE source;
+  `dev` → no installer). Pages welcome · folder · progress · finish ("Launch Ghostman" + "Create a desktop shortcut",
+  both ticked; /S creates the desktop shortcut too); no licence / component page. HKCU `…\Uninstall\Ghostman`:
+  name, publisher "Ghostman", version, icon, size, (quiet) uninstall string, `InstallLocation` (re-installs go there:
+  in-place upgrade, one entry, shortcuts kept; /D wins). WebView2: Wails' check (HKLM or HKCU key) + its bootstrapper
+  when missing, run non-elevated (installs per user). **Running app**: `$INSTDIR\Ghostman.exe` or `.old` (the
+  updater's previous exe = the running file until restart) that can't be opened for writing = running → Retry /
+  Cancel (on leaving the folder page, in the install section, in the uninstaller's init); never killed, never by
+  process name (a portable copy elsewhere is irrelevant). **Uninstaller** removes OUR files only (exe, `.old`,
+  selfupdate's `.Ghostman.exe.new`, the write probe, uninstall.exe — never `RMDir /r $INSTDIR`), both shortcuts,
+  the WebView2 cache `%APPDATA%\Ghostman.exe`, the HKCU entry, then the folder if empty; then asks "Also delete local
+  data (history, secret values, session)?" — default No; Yes removes `%APPDATA%\Ghostman` (app.go `databasePath`;
+  never moved: portable and installed copies share it). /S keeps it unless `/DELETEDATA`. **App side**
+  (`install.go` rules + fake-entry tests, `install_windows.go` registry, `install_other.go` none): installed = the
+  HKCU entry exists and its `InstallLocation` (else the uninstall string's folder) is this exe's folder
+  (case-insensitive); then at startup and right after a successful in-app update `DisplayVersion` is set to the
+  running / new version (only when it differs; never for `dev`); a portable exe never writes the registry. Settings →
+  About shows "Installed" / "Portable" next to the version (`UpdateInfo.install_kind`; nothing off Windows).
+  **Release**: the Windows job runs `wails build -nsis` (NSIS from the image or choco) — ONE build, the installer
+  wraps the very exe that is smoke-checked and published; an installer failure only warns. The publish job's
+  `cmd/release installer` (installer.go, tested) attaches it to the GitHub Release ONLY when this run's exe is
+  byte-identical to the update server's (a re-run's rebuild is not), with an ed25519 `.sig` (same key, verified
+  against the shipped public key first) and a SHA256SUMS line; the summary lists name, size, SHA-256 or why not. It
+  is never an update-server asset (DiscoverAssets ignores the name) nor part of the updater. No Authenticode yet: the
+  marked places are release.yml (after Build) and project.nsi (`!finalize`). Smoke test: `.github/workflows/
+  installer.yml` (silent install / over it / running blocks / keep + delete data / startup DisplayVersion).
 - **Agent access (MCP)** (Go: `internal/mcp` — server runtime, guard, `Add` / `Fail` —, `agent_access.go` settings +
   lifecycle, tools `agent_tools.go` / `agent_tools_env.go` / `agent_tools_run.go`, cascade mirror `internal/cascade`; UI
   `AgentAccessSection` in Settings, the top-bar `.agent-indicator`, rules `src/agentAccess.ts` + `src/agentChanges.ts`
@@ -1058,8 +1090,11 @@ redirects.go             follow-redirects: local global value, node setters (ser
 agent_access.go          Agent access (MCP): local settings, server lifecycle, bound Get/Set/Regenerate, agent:changed
 agent_tools*.go          the MCP tools (one per user action in the open project; exact list in agent_tools_test.go)
 updates.go               in-app updates: periodic check, ApplyUpdate (download/verify/swap), skip, restart, ListReleases
+install*.go              installed vs portable (Windows installer's HKCU entry), DisplayVersion sync; _windows / _other
+build/windows/installer/ project.nsi (ours; the Windows setup wizard) — wails_tools.nsh + tmp/ are generated
 ui_tokens_test.go        fails on color literals outside frontend/src/tokens.css
-cmd/release/             release tool: changelog section, asset discovery, signing, add-only upload, `tag` checks
+cmd/release/             release tool: changelog section, asset discovery, signing, add-only upload, `tag` checks,
+                         `installer` (the Windows installer for the GitHub Release: same-exe check, .sig, summary)
 cmd/release-keygen/      generates the ed25519 release keypair (private key outside the repo)
 internal/updater/        semver, releases client, download, sha256 + ed25519 verify, selfupdate apply, notes HTML
 internal/engine/         HTTP request engine (the product core)
@@ -1097,6 +1132,7 @@ frontend/                Vite + Solid + TS
   `task new_release VERSION=x.y.z` (README "Releasing"); `task build VERSION=x.y.z` versions a local build
   (unversioned = `dev`).
 - Every session that changes what users see or do adds a line under '## Unreleased' in CHANGELOG.md, in user-facing words. Internal refactors, tests and docs need no entry.
+- Windows installer: `task build-installer VERSION=x.y.z` (NSIS `makensis` on PATH) → `build/bin/Ghostman-Setup-x.y.z.exe`.
 - Linux binary: `task build:linux` (Docker, any host — Wails v2 cannot cross-compile to Linux;
   `build/linux/Dockerfile`, WebKitGTK 4.1 via `-tags webkit2_41`) or `task build:linux:native`.
 - After changing SQL in `migrations/` or `queries/`: `task sqlc` (never edit generated `*.sql.go`).
@@ -1132,6 +1168,8 @@ frontend/                Vite + Solid + TS
 - Scripts: gm.sendRequest, async / timers, require, collection / global variable scopes; import translation of
   pm.test / pm.expect (kept as [postman] comments for now).
 - Updates: macOS (app bundle swap, notarization), arm64 builds in CI, delta updates, an update channel (beta).
+- Windows installer: Authenticode code signing (exe + installer; needs a certificate), the installer served from the
+  update server / a download page, a winget package, an MSI for company deployments. Linux packages (.deb / AppImage).
 - Agent access: a standalone headless binary + personal access tokens (no running app), per-tool permissions /
   a read-only mode, an approval prompt in the app for sends and deletes, tunnel control tools.
 - Import: curl paste (next); external $refs, callbacks / webhooks / links, XML body builders, multipart; export.

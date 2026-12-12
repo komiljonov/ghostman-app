@@ -1,0 +1,174 @@
+# Windows installer smoke test (CLAUDE.md "Windows installer").
+#
+# Builds the setup wizard exactly as the release does (`wails build -nsis` on
+# build/windows/installer/project.nsi) and drives it SILENTLY on a Windows runner:
+# fresh per-user install, install over it, a running Ghostman blocks the installer
+# and the uninstaller, uninstall keeping the local data, reinstall, uninstall with
+# /DELETEDATA, and the app updating its "Apps & features" version at startup. The
+# wizard's pages themselves are checked by hand (ReadMeRelease.md).
+name: installer
+
+on:
+  push:
+    paths:
+      - build/windows/**
+      - install*.go
+      - main.go
+      - wails.json
+      - Taskfile.yml
+      - .github/workflows/installer.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - build/windows/**
+      - install*.go
+      - main.go
+      - wails.json
+      - Taskfile.yml
+      - .github/workflows/installer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: Build and drive the installer
+    runs-on: windows-latest
+    env:
+      VERSION: 0.0.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: NSIS (makensis)
+        shell: bash
+        run: |
+          if ! command -v makensis > /dev/null; then
+            nsis="/c/Program Files (x86)/NSIS"
+            [ -x "$nsis/makensis.exe" ] || choco install nsis -y --no-progress
+            echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+          fi
+      - name: Wails CLI (the version pinned in go.mod)
+        shell: bash
+        run: go install "github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
+      - name: Build the exe and the installer (one build)
+        shell: bash
+        run: |
+          makensis -VERSION
+          wails build -nsis -v 2 -ldflags "-X main.appVersion=${VERSION}"
+          ls -l build/bin
+          test -f "build/bin/Ghostman-Setup-${VERSION}.exe"
+      - name: A dev build gets no installer
+        shell: bash
+        working-directory: build/windows/installer
+        run: |
+          if makensis -DARG_WAILS_AMD64_BINARY="$(cygpath -w "$GITHUB_WORKSPACE/build/bin/ghostman.exe")" -DINFO_PRODUCTVERSION=dev project.nsi > /dev/null 2>&1; then
+            echo "::error::makensis accepted the non-numeric version 'dev'"; exit 1
+          fi
+          echo "ok: a non-numeric version is refused"
+      - name: Drive it (silent)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Resolve-Path "build/bin/Ghostman-Setup-$env:VERSION.exe").Path
+          $dir   = Join-Path $env:LOCALAPPDATA 'Programs\Ghostman'
+          $exe   = Join-Path $dir 'Ghostman.exe'
+          $key   = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ghostman'
+          $data  = Join-Path $env:APPDATA 'Ghostman'
+          $start = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Ghostman.lnk'
+          $desk  = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Ghostman.lnk'
+          function Check($cond, $what) { if (-not $cond) { throw "FAIL: $what" }; Write-Host "ok: $what" }
+          function Run($file, $arguments) { (Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru).ExitCode }
+          function WaitGone($path) { for ($i = 0; $i -lt 60 -and (Test-Path $path); $i++) { Start-Sleep 1 }; -not (Test-Path $path) }
+          function Entries { @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Ghostman' }).Count }
+
+          Write-Host "== fresh install (/S, per user)"
+          Check ((Run $setup '/S') -eq 0) 'silent install exits 0'
+          Check (Test-Path $exe) "Ghostman.exe in $dir"
+          Check (Test-Path (Join-Path $dir 'uninstall.exe')) 'uninstall.exe'
+          Check ((& $exe --version | Out-String).Trim() -eq $env:VERSION) 'the installed exe reports the version'
+          $e = Get-ItemProperty $key
+          Check ($e.DisplayName -eq 'Ghostman' -and $e.Publisher -eq 'Ghostman') 'Apps & features: name, publisher'
+          Check ($e.DisplayVersion -eq $env:VERSION) "Apps & features: version $($e.DisplayVersion)"
+          Check ($e.InstallLocation -eq $dir) "InstallLocation $($e.InstallLocation)"
+          Check ($e.DisplayIcon -like '*Ghostman.exe' -and $e.UninstallString -like '*uninstall.exe*') 'icon, uninstall string'
+          Check ($e.EstimatedSize -gt 0) "install size $($e.EstimatedSize) KB"
+          Check (-not (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ghostman')) 'nothing under HKLM'
+          Check (Test-Path $start) 'Start menu shortcut'
+          Check (Test-Path $desk) 'desktop shortcut (on by default, also silent)'
+
+          Write-Host "== install over it"
+          Check ((Run $setup '/S') -eq 0) 'second install exits 0'
+          Check ((Entries) -eq 1) 'still ONE Apps & features entry'
+          Check ((Test-Path $start) -and (Test-Path $desk)) 'shortcuts kept'
+
+          Write-Host "== a running Ghostman blocks both (never killed)"
+          # Any running program image is locked the same way; ping is a stand-in that waits.
+          Copy-Item "$env:WINDIR\System32\PING.EXE" $exe -Force
+          $p = Start-Process -FilePath $exe -ArgumentList '-n','120','127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 1
+          Check ((Run $setup '/S') -ne 0) 'the installer refuses (Retry/Cancel → cancel in /S)'
+          Check ((Run (Join-Path $dir 'uninstall.exe') "/S _?=$dir") -ne 0) 'the uninstaller refuses'
+          Check (-not $p.HasExited) 'the running program was not killed'
+          Check (Test-Path (Join-Path $dir 'uninstall.exe')) 'nothing removed'
+          Stop-Process -Id $p.Id -Force; $p.WaitForExit()
+          # The previous version the updater keeps (.old) counts as running too.
+          Copy-Item "$env:WINDIR\System32\PING.EXE" "$exe.old" -Force
+          $p = Start-Process -FilePath "$exe.old" -ArgumentList '-n','120','127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 1
+          Check ((Run $setup '/S') -ne 0) 'a running Ghostman.exe.old (after an in-app update) blocks too'
+          Stop-Process -Id $p.Id -Force; $p.WaitForExit()
+          Check ((Run $setup '/S') -eq 0) 'installs once it is closed'
+          Check ((& $exe --version | Out-String).Trim() -eq $env:VERSION) 'the real exe is back'
+
+          Write-Host "== the app keeps Apps & features' version current (startup)"
+          Set-ItemProperty $key DisplayVersion '0.0.0'
+          $env:GHOSTMAN_DB = Join-Path $env:RUNNER_TEMP 'smoke\ghostman.db'
+          $app = Start-Process -FilePath $exe -PassThru
+          for ($i = 0; $i -lt 30 -and (Get-ItemProperty $key).DisplayVersion -ne $env:VERSION; $i++) { Start-Sleep 1 }
+          $shown = (Get-ItemProperty $key).DisplayVersion
+          if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force; $app.WaitForExit() }
+          Remove-Item Env:GHOSTMAN_DB
+          Check ($shown -eq $env:VERSION) "the installed app wrote DisplayVersion ($shown)"
+
+          Write-Host "== uninstall keeps the local data (default)"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'marker.txt') 'history and session live here'
+          Check ((Run (Join-Path $dir 'uninstall.exe') '/S') -eq 0) 'silent uninstall starts'
+          Check (WaitGone $dir) 'the install folder is gone'
+          Check (-not (Test-Path $key)) 'the Apps & features entry is gone'
+          Check (-not (Test-Path $start) -and -not (Test-Path $desk)) 'shortcuts are gone'
+          Check (Test-Path (Join-Path $data 'marker.txt')) 'the local data is kept'
+
+          Write-Host "== reinstall: the data is still there"
+          Check ((Run $setup '/S') -eq 0) 'reinstall'
+          Check (Test-Path (Join-Path $data 'marker.txt')) 'the local data is untouched by installing'
+
+          Write-Host "== uninstall /DELETEDATA"
+          Check ((Run (Join-Path $dir 'uninstall.exe') '/S /DELETEDATA') -eq 0) 'silent uninstall starts'
+          Check (WaitGone $dir) 'the install folder is gone'
+          Check (WaitGone $data) 'the local data is deleted'
+
+          Write-Host "== a custom folder (/D)"
+          $custom = Join-Path $env:RUNNER_TEMP 'Ghost Custom'
+          Check ((Run $setup "/S /D=$custom") -eq 0) 'install to a folder with a space'
+          Check ((Get-ItemProperty $key).InstallLocation -eq $custom) 'InstallLocation follows /D'
+          Check ((Run (Join-Path $custom 'uninstall.exe') '/S') -eq 0) 'uninstall'
+          Check (WaitGone (Join-Path $custom 'Ghostman.exe')) 'removed'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-smoke
+          path: build/bin/Ghostman-Setup-*.exe
+          if-no-files-found: ignore
+          retention-days: 7

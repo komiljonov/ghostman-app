@@ -1,6 +1,10 @@
 # Wails build output. The rest of build/ (icons, manifests, installer
 # scripts) is project config that Wails expects to be committed.
 build/bin/
+# NSIS: `wails build -nsis` re-renders wails_tools.nsh from Wails' own template on every
+# build and writes the WebView2 bootstrapper to tmp/ — generated, never edited (project.nsi is ours).
+build/windows/installer/wails_tools.nsh
+build/windows/installer/tmp/
 
 # Frontend
 node_modules/

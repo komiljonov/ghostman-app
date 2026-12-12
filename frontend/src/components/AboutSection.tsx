@@ -1,5 +1,5 @@
 import { createSignal, onMount, Show } from "solid-js";
-import { checkLine } from "../updateModel";
+import { checkLine, installLabel } from "../updateModel";
 import { checkNow, refreshUpdateInfo, setAutoCheck, showUpdatePopup, updateInfo } from "../updateStore";
 
 interface Props {
@@ -25,6 +25,9 @@ export default function AboutSection(props: Props) {
       <legend>About</legend>
       <div class="about-row">
         <span>Ghostman <strong>{i()?.version ?? "…"}</strong></span>
+        <Show when={installLabel(i()?.install_kind)}>
+          {(l) => <span class="muted small" title={l().title}>{l().text}</span>}
+        </Show>
         <Show when={i()?.dev}><span class="muted small">development build — does not update</span></Show>
         <span class="row-spacer" />
         <button type="button" class="small" disabled={busy() || !i() || i()!.dev} onClick={() => void check()}

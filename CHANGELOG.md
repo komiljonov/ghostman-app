@@ -8,6 +8,9 @@ both are missing or empty.
 
 ## Unreleased
 
+- Windows installer: a setup wizard with Start menu and desktop shortcuts and an uninstaller. Updates keep working as before.
+- Settings → About shows whether this copy is installed or portable (Windows).
+
 ## 1.0.3 — 2026-12-08
 
 - **jq filter suggestions**: the filter field suggests jq functions and the keys your response really has at that spot,

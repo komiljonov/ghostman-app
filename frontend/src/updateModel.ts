@@ -48,3 +48,13 @@ export function releaseDate(iso: string): string {
   const t = Date.parse(iso);
   return Number.isNaN(t) ? "" : new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
+
+// Settings → About, next to the version (Windows only; Go: install.go): whether this copy came from the
+// setup wizard or is the standalone exe. "" elsewhere → no label.
+export function installLabel(kind: string | undefined): { text: string; title: string } | undefined {
+  if (kind === "installed") {
+    return { text: "Installed", title: "Installed with the setup wizard — uninstall it from Windows' Apps & features" };
+  }
+  if (kind === "portable") return { text: "Portable", title: "The standalone exe — not installed with the setup wizard" };
+  return undefined;
+}

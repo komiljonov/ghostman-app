@@ -21,6 +21,21 @@ tasks:
     cmds:
       - wails build -ldflags "-X main.defaultServerURL={{.SERVER_URL}} -X main.appVersion={{.VERSION}} -X main.updateURL={{.UPDATE_URL}}"
 
+  build-installer:
+    desc: "Windows: build ghostman.exe AND its setup wizard build/bin/Ghostman-Setup-<VERSION>.exe from that one build (VERSION=x.y.z required; needs NSIS — makensis on PATH)"
+    platforms: [windows]
+    requires:
+      vars: [VERSION]
+    vars:
+      SERVER_URL: '{{.SERVER_URL | default .PROD_SERVER_URL}}'
+      UPDATE_URL: '{{.UPDATE_URL | default .PROD_SERVER_URL}}'
+    cmds:
+      # -nsis: Wails builds the exe, re-renders wails_tools.nsh, then runs makensis on our
+      # build/windows/installer/project.nsi with that exe (the version is read from it).
+      - wails build -nsis -ldflags "-X main.defaultServerURL={{.SERVER_URL}} -X main.appVersion={{.VERSION}} -X main.updateURL={{.UPDATE_URL}}"
+      # Wails only WARNS when makensis is missing; make that a failure.
+      - 'test -f "build/bin/Ghostman-Setup-{{.VERSION}}.exe" || { echo "no installer was built: install NSIS (makensis on PATH) — see ReadMeRelease.md"; exit 1; }'
+
   new_release:
     desc: "Release VERSION=x.y.z: check (clean, on main, up to date, newer than published, CHANGELOG.md section), then tag v<VERSION> and push it — CI builds and publishes. LOCAL=1 builds + publishes this OS here instead; DRY_RUN=1 only checks."
     requires:

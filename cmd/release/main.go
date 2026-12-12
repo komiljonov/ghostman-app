@@ -4,6 +4,10 @@
 //	CI:     go run ./cmd/release --ci --version 1.4.0 --assets-dir dist
 //	Local:  go run ./cmd/release --local --version 1.4.0      (builds this OS, then the same)
 //	Tag:    go run ./cmd/release tag --version 1.4.0 [--local] [--dry-run]   (task new_release)
+//	Mirror: go run ./cmd/release mirror --version 1.4.0 --out DIR             (GitHub Release copy)
+//	Setup:  go run ./cmd/release installer --version 1.4.0 --assets-dir dist --out DIR
+//	        (the Windows installer for the GitHub Release: signed, only when it wraps the published exe;
+//	        --attached PATH instead of --assets-dir when it is already attached — installer.go)
 //
 // Publishing reads the notes from CHANGELOG.md ("## 1.4.0 — YYYY-MM-DD"),
 // signs every asset with GHOSTMAN_SIGNING_KEY (ed25519; the key or a path to
@@ -13,6 +17,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"flag"
 	"fmt"
@@ -42,6 +47,7 @@ type options struct {
 	ci, local, dryRun  bool
 	version, assetsDir string
 	out                string // mirror: where the update server's release is copied
+	attached           string // installer: the copy already on the GitHub Release
 	server, changelog  string
 	apiServer, keyB64  string   // local builds: the app's default API server; a test-only release key override
 	summary            string   // CI: append a markdown outcome here (the job summary)
@@ -50,7 +56,7 @@ type options struct {
 
 func parse(args []string) (string, options, error) {
 	cmd := "publish"
-	if len(args) > 0 && (args[0] == "tag" || args[0] == "mirror") {
+	if len(args) > 0 && (args[0] == "tag" || args[0] == "mirror" || args[0] == "installer") {
 		cmd, args = args[0], args[1:]
 	}
 	fs := flag.NewFlagSet("release", flag.ContinueOnError)
@@ -60,7 +66,8 @@ func parse(args []string) (string, options, error) {
 	fs.BoolVar(&o.dryRun, "dry-run", false, "tag: run the checks, print what would happen, change nothing")
 	fs.StringVar(&o.version, "version", "", "the version, e.g. 1.4.0")
 	fs.StringVar(&o.out, "out", "", "mirror: directory for the server's assets + SHA256SUMS + notes.md (GitHub Release)")
-	fs.StringVar(&o.assetsDir, "assets-dir", "", "CI: directory with ghostman-<os>-<arch>[.exe]")
+	fs.StringVar(&o.assetsDir, "assets-dir", "", "CI: directory with ghostman-<os>-<arch>[.exe] (installer: + Ghostman-Setup-<version>.exe)")
+	fs.StringVar(&o.attached, "attached", "", "installer: the installer already attached to the GitHub Release (downloaded): checksum only")
 	fs.StringVar(&o.server, "server", envOr("GHOSTMAN_UPDATE_URL", defaultUpdateURL), "the update server (releases API)")
 	fs.StringVar(&o.changelog, "changelog", "CHANGELOG.md", "the changelog")
 	fs.StringVar(&o.apiServer, "api-server", defaultUpdateURL, "local builds: the app's default API server")
@@ -82,8 +89,11 @@ func parse(args []string) (string, options, error) {
 	if _, err := updater.ParseSemver(o.version); err != nil {
 		return "", o, err
 	}
-	if cmd == "mirror" && o.out == "" {
-		return "", o, errors.New("mirror needs --out")
+	if (cmd == "mirror" || cmd == "installer") && o.out == "" {
+		return "", o, fmt.Errorf("%s needs --out", cmd)
+	}
+	if cmd == "installer" && (o.assetsDir == "") == (o.attached == "") {
+		return "", o, errors.New("installer needs --assets-dir (this run's build) or --attached (already on the release)")
 	}
 	if cmd == "publish" && o.ci == o.local {
 		return "", o, errors.New("choose --ci or --local")
@@ -113,6 +123,8 @@ func run(args []string, out io.Writer) error {
 		return tag(ctx, s, o, out)
 	case "mirror":
 		return mirror(ctx, o, updater.ReleasePublicKey, out)
+	case "installer":
+		return installer(o, updater.ReleasePublicKey, out)
 	}
 	return publish(ctx, s, o, out)
 }
@@ -424,5 +436,24 @@ func mirror(ctx context.Context, o options, pubB64 string, out io.Writer) error 
 		return err
 	}
 	fmt.Fprintf(out, "Mirrored %s from %s: %s (+ SHA256SUMS, notes.md), verified.\n", o.version, o.server, strings.Join(names, ", "))
+	return nil
+}
+
+// installer: the Windows installer for the GitHub Release (installer.go).
+func installer(o options, pubB64 string, out io.Writer) error {
+	pub, err := updater.ParsePublicKey(pubB64)
+	if err != nil {
+		return fmt.Errorf("the release public key (internal/updater/pubkey.go): %w", err)
+	}
+	key := func() (ed25519.PrivateKey, error) { return LoadSigningKey(os.Getenv("GHOSTMAN_SIGNING_KEY")) }
+	res, err := PrepareInstaller(o.version, o.assetsDir, o.attached, o.out, key, pub)
+	if err != nil {
+		return err
+	}
+	summary := InstallerSummary(res)
+	fmt.Fprint(out, strings.TrimLeft(summary, "\n"))
+	if o.summary != "" {
+		return appendFile(o.summary, summary)
+	}
 	return nil
 }
