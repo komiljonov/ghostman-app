@@ -674,6 +674,10 @@ export function SetRequestTimeoutDefault(arg1) {
   return window['go']['main']['App']['SetRequestTimeoutDefault'](arg1);
 }
 
+export function SetResponseDecode(arg1) {
+  return window['go']['main']['App']['SetResponseDecode'](arg1);
+}
+
 export function SetResponseWrap(arg1) {
   return window['go']['main']['App']['SetResponseWrap'](arg1);
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const setHeight = vi.fn();
 vi.mock("../wailsjs/go/main/App", () => ({
   SetScriptEditorHeight: (k: string, px: number) => setHeight(k, px),
-  GetUIPrefs: async () => ({}), SetBulkMode: async () => ({}), SetResponseWrap: async () => ({}), SetSidebarWidth: async () => ({}),
+  GetUIPrefs: async () => ({}), SetBulkMode: async () => ({}), SetResponseWrap: async () => ({}), SetResponseDecode: async () => ({}), SetSidebarWidth: async () => ({}),
   GetScriptAPIDocs: async () => [],
 }));
 

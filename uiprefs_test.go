@@ -4,7 +4,7 @@ import "testing"
 
 func TestUIPrefsRoundtrip(t *testing.T) {
 	a := newTestApp(t, false, nil)
-	if got := a.GetUIPrefs(); got != (UIPrefs{SidebarWidth: DefaultSidebarWidth, ResponseWrap: true}) {
+	if got := a.GetUIPrefs(); got != (UIPrefs{SidebarWidth: DefaultSidebarWidth, ResponseWrap: true, ResponseDecode: true}) {
 		t.Fatalf("defaults = %+v", got)
 	}
 	if res := a.SetSidebarWidth(333); res.Error != nil {
@@ -13,7 +13,10 @@ func TestUIPrefsRoundtrip(t *testing.T) {
 	if res := a.SetResponseWrap(false); res.Error != nil {
 		t.Fatal(res.Error.Message)
 	}
-	if got := a.GetUIPrefs(); got != (UIPrefs{SidebarWidth: 333, ResponseWrap: false}) {
+	if res := a.SetResponseDecode(false); res.Error != nil {
+		t.Fatal(res.Error.Message)
+	}
+	if got := a.GetUIPrefs(); got != (UIPrefs{SidebarWidth: 333, ResponseWrap: false, ResponseDecode: false}) {
 		t.Fatalf("after set = %+v", got)
 	}
 	for _, px := range []int{0, MinSidebarWidth - 1, 100000} {
@@ -24,7 +27,8 @@ func TestUIPrefsRoundtrip(t *testing.T) {
 	// Corrupt stored values fall back to the defaults.
 	_ = a.store.PutSetting(a.ctx, settingSidebarWidth, "wide")
 	_ = a.store.PutSetting(a.ctx, settingResponseWrap, "maybe")
-	if got := a.GetUIPrefs(); got != (UIPrefs{SidebarWidth: DefaultSidebarWidth, ResponseWrap: true}) {
+	_ = a.store.PutSetting(a.ctx, settingResponseDecode, "perhaps")
+	if got := a.GetUIPrefs(); got != (UIPrefs{SidebarWidth: DefaultSidebarWidth, ResponseWrap: true, ResponseDecode: true}) {
 		t.Fatalf("corrupt = %+v", got)
 	}
 }

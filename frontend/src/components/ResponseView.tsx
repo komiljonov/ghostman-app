@@ -16,7 +16,9 @@ import {
 import { shownResponseSection } from "../viewChoice";
 import { TabState } from "../tabsController";
 import { isEditableTarget } from "../treeNav";
-import { responseWrap, setResponseWrap } from "../uiPrefs";
+import { responseDecode, responseWrap, setResponseWrap } from "../uiPrefs";
+import { decodeAvailability, shownBody } from "../jsonEscapes";
+import DecodeToggle from "./DecodeToggle";
 import ContextMenu, { MenuEntry } from "./ContextMenu";
 import Icon from "./Icon";
 import ResponseBody, { ResponseBodyApi } from "./ResponseBody";
@@ -198,6 +200,7 @@ export default function ResponseView(props: Props) {
             onChange={(e) => setResponseWrap(e.currentTarget.checked)} />
           Wrap
         </label>
+        <DecodeToggle slot available={controls().wrap.enabled ? decodeAvailability(view() === "pretty") : controls().wrap} />
         <div class="toolbar-icons" role="group" aria-label="Response actions">
           <span class="toolbar-slot" title={controls().search.title}>
             <button type="button" class="toolbar-icon" aria-label="Search in response" disabled={!controls().search.enabled}
@@ -317,7 +320,7 @@ export default function ResponseView(props: Props) {
                     )}
                   </Match>
                   <Match when={true}>
-                    <ResponseBody text={bodyText(resp(), view())}
+                    <ResponseBody text={shownBody(bodyText(resp(), view()), view() === "pretty", responseDecode())}
                       structured={view() === "pretty" && hasStructure(resp())}
                       fallbackNotice={view() === "pretty" && prettyFallback(resp())}
                       wrap={responseWrap()}

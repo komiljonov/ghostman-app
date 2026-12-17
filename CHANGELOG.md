@@ -8,6 +8,8 @@ both are missing or empty.
 
 ## Unreleased
 
+- Responses: **Decode \u** next to Wrap shows `\u0422\u0435…`-style escapes in JSON as the real characters ("Те…") in the Pretty view. On by default; Raw still shows the body exactly as received.
+
 ## 1.0.3 — 2026-12-08
 
 - **jq filter suggestions**: the filter field suggests jq functions and the keys your response really has at that spot,

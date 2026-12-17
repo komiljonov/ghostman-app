@@ -5,7 +5,9 @@ import {
   BODY_VIEWS, BodyView, bodyText, effectiveView, hasStructure, prettyFallback, previewFrameAttrs, ResponseLike,
   toolbarControls, viewAvailability,
 } from "../responseView";
-import { responseWrap, setResponseWrap } from "../uiPrefs";
+import { responseDecode, responseWrap, setResponseWrap } from "../uiPrefs";
+import { decodeAvailability, shownBody } from "../jsonEscapes";
+import DecodeToggle from "./DecodeToggle";
 import type { BodyChoice } from "../viewChoice";
 import HistoryKVTable from "./HistoryKVTable";
 import Icon from "./Icon";
@@ -76,6 +78,7 @@ export default function ExampleView(props: Props) {
             onChange={(e) => setResponseWrap(e.currentTarget.checked)} />
           Wrap
         </label>
+        <DecodeToggle slot available={controls().wrap.enabled ? decodeAvailability(view() === "pretty") : controls().wrap} />
         <div class="toolbar-icons" role="group" aria-label="Example actions">
           <span class="toolbar-slot" title={controls().search.title}>
             <button type="button" class="toolbar-icon" aria-label="Search in example" disabled={!controls().search.enabled}
@@ -123,7 +126,7 @@ export default function ExampleView(props: Props) {
             <Show when={d().preview_cut}>
               <p class="notice">Showing the first 256 KB of {formatBytes(d().body_size)}.</p>
             </Show>
-            <ResponseBody text={bodyText(like(), view())} structured={view() === "pretty" && hasStructure(like())}
+            <ResponseBody text={shownBody(bodyText(like(), view()), view() === "pretty", responseDecode())} structured={view() === "pretty" && hasStructure(like())}
               fallbackNotice={view() === "pretty" && prettyFallback(like())} wrap={responseWrap()}
               onFolds={() => undefined} ref={(api) => (body = api)} />
           </Match>

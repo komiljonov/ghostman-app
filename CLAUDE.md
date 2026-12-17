@@ -319,7 +319,12 @@ Postman-style shell, logged in:
   iframe with an **empty `sandbox`** (no scripts, opaque origin), `srcdoc` = the truncated
   body, `referrerpolicy=no-referrer`, white page in both themes (absolute URLs load, relative
   ones break — accepted). A new response resets the view (Preview for HTML, Pretty for JSON,
-  else Raw); Wrap is global (`ui_response_wrap`).
+  else Raw); Wrap is global (`ui_response_wrap`). **Decode \u** (checkbox after Wrap, `DecodeToggle`, in the live pane,
+  History, Examples and captures; global `ui_response_decode`, default on; `SetResponseDecode`): the PRETTY view shows
+  `\uXXXX` escapes inside JSON strings as their characters (`src/jsonEscapes.ts`, tested — a deliberate display
+  transform in TS like `jsonFold.ts`: the result is the same JSON, so folds / search / Copy All work on it; `"`, `\`,
+  control / format / separator chars, private-use, lone surrogates and malformed escapes stay escaped; pairs → one
+  char). Raw, Save and the stored body are never decoded; disabled with the reason outside Pretty.
   **Media responses** (Go `Response.media`: image / audio / video / pdf / binary — never sent as
   text): Pretty/Raw disabled ("Not a text response — see Preview"); Preview is enabled and the
   default and renders `MediaPreview` (shared with history): the tab's held full body streamed
