@@ -4,7 +4,9 @@ import { main } from "../../wailsjs/go/models";
 import { formatBytes } from "../historyModel";
 import { BodyView, hasStructure, prettyFallback } from "../responseView";
 import { filterAvailability, filterDisplay, FilterState, NO_FILTER, saveChoices } from "../responseFilter";
-import { responseWrap, setResponseWrap } from "../uiPrefs";
+import { responseDecode, responseWrap, setResponseWrap } from "../uiPrefs";
+import { decodeAvailability, shownBody } from "../jsonEscapes";
+import DecodeToggle from "./DecodeToggle";
 import { capturePathLabel } from "../webhookModel";
 import ContextMenu from "./ContextMenu";
 import HistoryKVTable from "./HistoryKVTable";
@@ -139,6 +141,8 @@ export default function CaptureDetailView(props: Props) {
             onChange={(e) => setResponseWrap(e.currentTarget.checked)} />
           Wrap
         </label>
+        <DecodeToggle available={bodyControls() ? decodeAvailability(effective() === "pretty")
+          : { enabled: false, title: media() ? NOT_TEXT : "Request body only" }} />
       </div>
 
       <div class="history-section-body">
@@ -170,7 +174,7 @@ export default function CaptureDetailView(props: Props) {
                 </Show>
               }>
                 <div class="history-body">
-                  <ResponseBody text={text()} structured={effective() === "pretty" && structured()}
+                  <ResponseBody text={shownBody(text(), effective() === "pretty", responseDecode())} structured={effective() === "pretty" && structured()}
                     fallbackNotice={effective() === "pretty" && !structured()} wrap={responseWrap()}
                     onFolds={() => undefined} ref={() => undefined} />
                 </div>

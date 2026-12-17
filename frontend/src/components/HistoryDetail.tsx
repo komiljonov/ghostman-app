@@ -2,7 +2,9 @@ import { createEffect, createSignal, on, Show } from "solid-js";
 import { main } from "../../wailsjs/go/models";
 import { AGENT_TAG_TITLE, agentTag, formatBytes, formatDuration, formRows, RequestForm, rowLabel, timeOfDay } from "../historyModel";
 import { BodyView, hasStructure, prettyFallback } from "../responseView";
-import { responseWrap, setResponseWrap } from "../uiPrefs";
+import { responseDecode, responseWrap, setResponseWrap } from "../uiPrefs";
+import { decodeAvailability, shownBody } from "../jsonEscapes";
+import DecodeToggle from "./DecodeToggle";
 import Icon from "./Icon";
 import MethodBadge from "./MethodBadge";
 import ResponseBody from "./ResponseBody";
@@ -207,6 +209,9 @@ export default function HistoryDetail(props: Props) {
               onChange={(e) => setResponseWrap(e.currentTarget.checked)} />
             Wrap
           </label>
+          <DecodeToggle available={!resp() || respPart() !== "body" || media()
+            ? { enabled: false, title: media() ? MEDIA_VIEW_TITLE : "Response body only" }
+            : decodeAvailability(effective() === "pretty")} />
         </Show>
       </div>
 
@@ -267,7 +272,7 @@ export default function HistoryDetail(props: Props) {
                 }>
                 <Show when={text()} fallback={<p class="placeholder small">Empty body</p>}>
                   <div class="history-body">
-                    <ResponseBody text={text()} structured={effective() === "pretty" && structured()}
+                    <ResponseBody text={shownBody(text(), effective() === "pretty", responseDecode())} structured={effective() === "pretty" && structured()}
                       fallbackNotice={effective() === "pretty" && !structured()} wrap={responseWrap()}
                       onFolds={() => undefined} ref={() => undefined} />
                   </div>

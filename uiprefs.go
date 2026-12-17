@@ -12,6 +12,9 @@ import (
 const (
 	settingSidebarWidth = "ui_sidebar_width"
 	settingResponseWrap = "ui_response_wrap"
+	// ui_response_decode: whether the Pretty view shows \uXXXX escapes in JSON
+	// strings as the characters they stand for (display only; default on).
+	settingResponseDecode = "ui_response_decode"
 	// ui_bulk_mode_<kind>: whether that kind of key/value table (params, headers,
 	// form) shows the bulk text view — global, not per request.
 	settingBulkModePrefix = "ui_bulk_mode_"
@@ -34,9 +37,11 @@ const (
 type UIPrefs struct {
 	SidebarWidth int  `json:"sidebar_width"`
 	ResponseWrap bool `json:"response_wrap"`
-	BulkParams   bool `json:"bulk_params"`
-	BulkHeaders  bool `json:"bulk_headers"`
-	BulkForm     bool `json:"bulk_form"`
+	// Pretty view: \uXXXX escapes shown decoded (src/jsonEscapes.ts).
+	ResponseDecode bool `json:"response_decode"`
+	BulkParams     bool `json:"bulk_params"`
+	BulkHeaders    bool `json:"bulk_headers"`
+	BulkForm       bool `json:"bulk_form"`
 	// Script editor heights in px; 0 = the default.
 	ScriptHeightPre  int `json:"script_height_pre"`
 	ScriptHeightPost int `json:"script_height_post"`
@@ -47,7 +52,7 @@ var bulkKinds = map[string]bool{"params": true, "headers": true, "form": true}
 
 // GetUIPrefs returns the layout preferences, with defaults for anything unset or corrupt.
 func (a *App) GetUIPrefs() UIPrefs {
-	prefs := UIPrefs{SidebarWidth: DefaultSidebarWidth, ResponseWrap: true}
+	prefs := UIPrefs{SidebarWidth: DefaultSidebarWidth, ResponseWrap: true, ResponseDecode: true}
 	if a.store == nil {
 		return prefs
 	}
@@ -59,6 +64,11 @@ func (a *App) GetUIPrefs() UIPrefs {
 	if v, ok := a.setting(settingResponseWrap); ok {
 		if b, err := strconv.ParseBool(v); err == nil {
 			prefs.ResponseWrap = b
+		}
+	}
+	if v, ok := a.setting(settingResponseDecode); ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			prefs.ResponseDecode = b
 		}
 	}
 	bulk := func(kind string) bool {
@@ -111,6 +121,11 @@ func (a *App) SetBulkMode(kind string, on bool) EmptyResult {
 // SetResponseWrap saves whether response bodies wrap long lines.
 func (a *App) SetResponseWrap(wrap bool) EmptyResult {
 	return a.putSetting(settingResponseWrap, strconv.FormatBool(wrap))
+}
+
+// SetResponseDecode saves whether the Pretty view decodes \uXXXX escapes.
+func (a *App) SetResponseDecode(decode bool) EmptyResult {
+	return a.putSetting(settingResponseDecode, strconv.FormatBool(decode))
 }
 
 func (a *App) setting(key string) (string, bool) {

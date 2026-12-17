@@ -344,6 +344,8 @@ export function SetRequestTimeout(arg1:string,arg2:string,arg3:number):Promise<m
 
 export function SetRequestTimeoutDefault(arg1:number):Promise<main.EmptyResult>;
 
+export function SetResponseDecode(arg1:boolean):Promise<main.EmptyResult>;
+
 export function SetResponseWrap(arg1:boolean):Promise<main.EmptyResult>;
 
 export function SetScriptEditorHeight(arg1:string,arg2:number):Promise<main.EmptyResult>;
