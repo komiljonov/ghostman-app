@@ -63,6 +63,8 @@ type UpdateInfo struct {
 	Skipped    []string     `json:"skipped"`
 	State      string       `json:"state"`
 	Available  *ReleaseView `json:"available"` // a newer, not skipped release (nil = none)
+	// Windows: "installed" (the setup wizard's copy) or "portable"; "" elsewhere (install.go).
+	InstallKind string `json:"install_kind"`
 }
 
 // UpdateProgress is a download's progress.
@@ -82,6 +84,9 @@ type updateRuntime struct {
 	exe       func() (string, error)
 	writable  func(string) bool
 	stop      context.CancelFunc
+
+	uninstall   uninstallEntry // the installer's Apps & features entry (nil: no installer on this OS)
+	installKind string         // installed | portable | "" (install.go)
 }
 
 func (a *App) initUpdates() {
@@ -89,6 +94,7 @@ func (a *App) initUpdates() {
 	if k, err := updater.ParsePublicKey(a.releaseKey); err == nil {
 		u.key = k
 	}
+	u.initInstall(a.appVersion)
 	a.updates = u
 }
 
@@ -189,6 +195,7 @@ func (a *App) GetUpdateInfo() UpdateInfo {
 		return info
 	}
 	info.KeyMissing = a.updates.key == nil
+	info.InstallKind = a.updates.installKind
 	a.updates.mu.Lock()
 	defer a.updates.mu.Unlock()
 	info.State = a.updates.state
@@ -309,6 +316,9 @@ func (a *App) ApplyUpdate() UpdateApplyResult {
 		return fail("error", err.Error())
 	}
 	slog.Info("updates: installed", "version", r.Version, "rollback", updater.OldPath(exe))
+	// An installed copy: Apps & features shows the new version right away (the
+	// restarted app would do it too — this covers "restart later").
+	syncDisplayVersion(u.uninstall, u.installKind, r.Version)
 	u.mu.Lock()
 	u.state, u.cancel = UpdateReady, nil
 	u.mu.Unlock()

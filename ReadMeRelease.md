@@ -92,17 +92,20 @@ GitHub → **Actions** → **release** → the run for `v1.1.0` (about 5 minutes
 
 1. **Version**: checks the version.
 2. **Build windows/amd64** and **Build linux/amd64**: in parallel. Each one checks that the
-   binary reports the right version.
+   binary reports the right version. Windows also packages that same exe into the setup wizard
+   `Ghostman-Setup-<version>.exe`.
 3. **Publish**: signs the builds, uploads them to the update server, then creates the GitHub
-   Release.
+   Release and attaches the Windows installer to it (GitHub only, see "The Windows installer").
 
 Open the run's **Summary** page. For each platform it shows ✅ published, ⏭️ already published,
-or ❌ not built.
+or ❌ not built. Below that, **Windows installer** lists `Ghostman-Setup-<version>.exe` with its size
+and SHA-256, or says why it was not attached.
 
 ### 6. Check
 
 - GitHub → **Releases**: "Ghostman 1.1.0" with `ghostman-windows-amd64.exe`,
-  `ghostman-linux-amd64` and `SHA256SUMS`, marked Latest.
+  `ghostman-linux-amd64`, `Ghostman-Setup-1.1.0.exe`, `Ghostman-Setup-1.1.0.exe.sig` and `SHA256SUMS`,
+  marked Latest.
 - The update server: `curl https://api.ghostman.uz/api/v1/releases` lists 1.1.0 with windows and
   linux.
 - In an installed older Ghostman: Settings → About → **Check for updates** says
@@ -150,6 +153,55 @@ builds.
 Apps already get the update. Fix the cause, then run the workflow by hand with the same version
 (see "One OS failed to build" above). The server part reports "Nothing to add", and the GitHub
 Release is created or completed.
+
+### The Windows installer is missing from the GitHub Release
+
+The Summary's **Windows installer** part says why:
+
+| It says | What happened / what to do |
+| --- | --- |
+| `… was not built` | The NSIS step failed: the Windows build job has a "No Windows installer" warning and the log. The exe was published anyway (updates are unaffected). Fix the cause on `main`; the next version gets an installer. |
+| `… not the published one` | A re-run: Windows was published by an earlier run, and a rebuilt exe is never byte-identical, so this run's installer would not contain the published binary. It is deliberately not attached. The next version gets one. |
+| `… not published on the update server` | Windows itself was not published for this version. |
+
+## The Windows installer
+
+`Ghostman-Setup-<version>.exe` is a per-user setup wizard (no admin prompt) made with NSIS from
+`build/windows/installer/project.nsi`. It is **only on the GitHub Release**: never uploaded to the update
+server, never downloaded by the in-app updater (updates stay the signed bare exe). It contains exactly
+the exe that was published: the Windows job builds once (`wails build -nsis`) and the publish job attaches
+the installer only after checking its exe is byte-identical to the update server's. It gets a detached
+ed25519 signature, `Ghostman-Setup-<version>.exe.sig` (base64, the same key as updates), and a line in
+`SHA256SUMS`. It is **not Authenticode-signed** (no certificate yet), so SmartScreen warns; the workflow
+and `project.nsi` mark where signing would go.
+
+**Build it locally** (Windows): install [NSIS](https://nsis.sourceforge.io/Download) 3.x and put its folder
+(`C:\Program Files (x86)\NSIS`) on PATH, then
+
+```sh
+task build-installer VERSION=1.1.0     # → build/bin/ghostman.exe + build/bin/Ghostman-Setup-1.1.0.exe
+```
+
+It needs a real version (a `dev` build has no installer: the version shown in "Apps & features" is read from
+the exe itself). `wails build -nsis` regenerates `build/windows/installer/wails_tools.nsh` every time (not
+tracked — never edit it); all our changes are in `project.nsi`.
+
+**Checked automatically:** the `installer` workflow (on changes to the installer files, or Actions →
+installer → Run workflow) builds it and drives it silently on a Windows runner: fresh install, install over
+it, a running Ghostman blocking both, uninstall keeping / deleting data, reinstall, the app updating its
+"Apps & features" version.
+
+**Checked by hand** when the installer changes (the wizard's pages can't be clicked in CI), on a Windows
+account without admin rights:
+
+1. Run the installer: no UAC prompt; pages welcome → folder → progress → finish, the finish page has
+   "Launch Ghostman" and "Create a desktop shortcut", both ticked.
+2. Start Ghostman from the Start menu; Settings → About says "Installed".
+3. Run the installer while Ghostman runs: "Ghostman is running … Retry / Cancel"; it never closes the app.
+4. Install over an older version: same folder, one "Apps & features" entry, shortcuts still there.
+5. Update in the app (Settings → About), restart: "Apps & features" shows the new version.
+6. Uninstall from "Apps & features", answer **No** to "Also delete local data": reinstall and you are still
+   signed in with your history. Uninstall again with **Yes**: `%AppData%\Ghostman` is gone.
 
 ## Withdrawing a bad release (yank)
 
@@ -211,6 +263,7 @@ GitHub Release later, run the workflow by hand with the same version.
 | --- | --- |
 | Release notes | `CHANGELOG.md` |
 | The release workflow | `.github/workflows/release.yml` |
+| The Windows installer (NSIS script, smoke test) | `build/windows/installer/project.nsi`, `.github/workflows/installer.yml` |
 | Release tool (checks, signing, upload, GitHub copy) | `cmd/release/` |
 | Key pair generator | `cmd/release-keygen/` |
 | Public key compiled into the app | `internal/updater/pubkey.go` |

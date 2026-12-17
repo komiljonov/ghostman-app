@@ -4362,6 +4362,7 @@ export namespace main {
 	    skipped: string[];
 	    state: string;
 	    available?: ReleaseView;
+	    install_kind: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new UpdateInfo(source);
@@ -4377,6 +4378,7 @@ export namespace main {
 	        this.skipped = source["skipped"];
 	        this.state = source["state"];
 	        this.available = this.convertValues(source["available"], ReleaseView);
+	        this.install_kind = source["install_kind"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

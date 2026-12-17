@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHANGELOG, isTabKey, normalizeSaved, refFromKey, tabKey } from "./tabModel";
-import { checkLine, popupPhase, progressFraction, progressText, reopenPhase } from "./updateModel";
+import { checkLine, installLabel, popupPhase, progressFraction, progressText, reopenPhase } from "./updateModel";
 
 describe("update popup rules", () => {
   it("maps Go's apply status to the popup phase", () => {
@@ -37,5 +37,14 @@ describe("the changelog tab kind", () => {
     expect(isTabKey("changelog:")).toBe(true);
     expect(refFromKey("changelog:")).toEqual(CHANGELOG);
     expect(normalizeSaved({ open: [{ kind: "changelog", id: "x" }, { kind: "changelog", id: "" }] }).open).toEqual([CHANGELOG]);
+  });
+});
+
+describe("install label", () => {
+  it("names installed and portable copies, nothing elsewhere", () => {
+    expect(installLabel("installed")?.text).toBe("Installed");
+    expect(installLabel("portable")?.text).toBe("Portable");
+    expect(installLabel("")).toBeUndefined();
+    expect(installLabel(undefined)).toBeUndefined();
   });
 });

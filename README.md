@@ -105,6 +105,33 @@ The sidebar shows the current project's folders and requests: create, rename inl
 (Move to…, Move up/down) and delete from each row's ⋯ / right-click menu. Clicking a request
 opens it in a tab. Folder expand/collapse state is remembered per project.
 
+## Install on Windows
+
+1. Open the [latest release](https://github.com/komiljonov/ghostman-app/releases/latest) and download
+   **`Ghostman-Setup-<version>.exe`**.
+2. Run it. Windows SmartScreen may say "Windows protected your PC", because the installer is not
+   code-signed yet: click **More info → Run anyway**.
+3. Click through the wizard. It needs no administrator rights and installs for your user only, into
+   `%LOCALAPPDATA%\Programs\Ghostman`, with a Start menu shortcut and (optional, on by default) a desktop
+   shortcut. If the WebView2 runtime is missing (rare on Windows 10/11), the installer fetches it.
+
+Updates arrive inside the app (Settings → About), exactly as before: the installed copy updates itself in
+place, and "Apps & features" shows the new version.
+
+**Uninstall:** Settings → Apps → Installed apps (or "Apps & features") → Ghostman → Uninstall. It removes
+the program, its shortcuts and its "Apps & features" entry, then asks whether to also delete your local
+data (history, secret values, session) — **No** is the default, so a later reinstall finds you still signed
+in with your history intact.
+
+**Portable alternative:** `ghostman-windows-amd64.exe` from the same release runs as is, from any folder,
+without installing. Both use the same local data (`%AppData%\Ghostman`), so switching between them, or
+installing after using the portable exe, keeps everything.
+
+Silent install for scripts: `Ghostman-Setup-<version>.exe /S` (same per-user defaults; `/D=<folder>` as the
+last argument picks another folder). Silent uninstall: `uninstall.exe /S` keeps the local data;
+`uninstall.exe /S /DELETEDATA` deletes it too. Each release also has `Ghostman-Setup-<version>.exe.sig`: an
+ed25519 signature (base64) made with the same key as the in-app updates.
+
 ## Prerequisites
 
 | Tool | Version | Install |
@@ -142,6 +169,7 @@ task build:linux      # Linux amd64 binary, built in Docker (works from Windows 
 | --- | --- |
 | `task dev` | `wails dev` |
 | `task build` | `wails build` for this OS, default server `https://api.ghostman.uz` |
+| `task build-installer VERSION=x.y.z` | Windows: the exe AND its setup wizard `build/bin/Ghostman-Setup-<VERSION>.exe` from one build (`wails build -nsis`; needs [NSIS](https://nsis.sourceforge.io/), `makensis` on PATH) |
 | `task build:linux` | Linux amd64 binary `build/bin/ghostman-linux-amd64`, built in Docker (`build/linux/Dockerfile`) — from Windows or Linux |
 | `task build:linux:native` | the same on a Linux host with `libgtk-3-dev` + `libwebkit2gtk-4.1-dev` |
 | `task test` | `go test ./...` + frontend unit tests (vitest) |
@@ -349,6 +377,8 @@ instead. A release without an asset for this OS/arch is simply not offered.
 The SQLite database lives at `%AppData%\Ghostman\ghostman.db` on Windows and
 `~/.config/Ghostman/ghostman.db` on Linux (`$XDG_CONFIG_HOME` respected).
 Set `GHOSTMAN_DB=/path/to/file.db` to use a different file (handy for development).
+The Windows installer does not move it: installed and portable copies share it, and uninstalling keeps it
+unless you choose to delete it.
 
 ## Project layout
 

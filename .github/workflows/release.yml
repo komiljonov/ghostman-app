@@ -10,6 +10,13 @@
 # mirrors the update server's release to a GitHub Release (tag v<version>): the
 # server's verified bytes + SHA256SUMS + notes, add-only too.
 #
+# Windows also gets the setup wizard (build/windows/installer/project.nsi): the Windows
+# build runs `wails build -nsis`, so Ghostman-Setup-<version>.exe packages the very exe
+# that is published (built once, never rebuilt for the installer). It goes to the GitHub
+# Release ONLY (+ an ed25519 .sig, same key) — never to the update server, never part of
+# what the updater downloads — and only when its exe is the published one (cmd/release
+# installer). An installer failure never blocks the exe.
+#
 # Repository settings → Secrets and variables → Actions:
 #   secrets   GHOSTMAN_SIGNING_KEY    the ed25519 private key (cmd/release-keygen output, the base64 text)
 #             GHOSTMAN_RELEASE_TOKEN  the update server's RELEASE_TOKEN
@@ -70,6 +77,7 @@ jobs:
             built: build/bin/ghostman.exe
             asset: ghostman-windows-amd64.exe
             tags: ""
+            nsis: "-nsis"
           # Ubuntu 22.04 on purpose: its older glibc runs on more distros. WebKitGTK
           # 4.1 (webkit2_41), not 4.0: 4.0 is gone from Ubuntu 24.04+ / Debian 13, so a
           # 4.0 build would not start there; 4.1 exists on 22.04+, Debian 12+, Fedora 39+.
@@ -108,6 +116,15 @@ jobs:
       - name: Linux build dependencies
         if: matrix.goos == 'linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: NSIS (makensis, for the Windows installer)
+        if: matrix.goos == 'windows'
+        shell: bash
+        run: |
+          if ! command -v makensis > /dev/null; then
+            nsis="/c/Program Files (x86)/NSIS"
+            [ -x "$nsis/makensis.exe" ] || choco install nsis -y --no-progress
+            echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+          fi
       - name: Wails CLI (the version pinned in go.mod)
         shell: bash
         run: go install "github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
@@ -118,7 +135,22 @@ jobs:
           SERVER_URL: ${{ vars.SERVER_URL || 'https://api.ghostman.uz' }}
         run: |
           test -n "$UPDATE_URL" || { echo "::error::the repository variable UPDATE_URL is not set"; exit 1; }
-          wails build ${{ matrix.platform }} ${{ matrix.tags }} -ldflags "-X main.appVersion=${VERSION} -X main.updateURL=${UPDATE_URL} -X main.defaultServerURL=${SERVER_URL}"
+          # Windows: -nsis builds the exe, then packages THAT exe into build/bin/Ghostman-Setup-<v>.exe.
+          # A failure after the exe exists can only be the installer: warn and go on (the exe is
+          # still checked and published); no exe = a real build failure.
+          rc=0
+          wails build ${{ matrix.platform }} ${{ matrix.tags }} ${{ matrix.nsis }} -ldflags "-X main.appVersion=${VERSION} -X main.updateURL=${UPDATE_URL} -X main.defaultServerURL=${SERVER_URL}" || rc=$?
+          test -e "${{ matrix.built }}" || { echo "::error::the build failed (no ${{ matrix.built }})"; exit 1; }
+          if [ -n "${{ matrix.nsis }}" ] && [ ! -f "build/bin/Ghostman-Setup-${VERSION}.exe" ]; then
+            echo "::warning title=No Windows installer::the setup wizard was not built (exit $rc) — the exe is published without it; see the log above"
+          elif [ "$rc" != 0 ]; then
+            exit "$rc"
+          fi
+      # Authenticode code signing goes HERE once there is a certificate (CLAUDE.md backlog).
+      # The exe must be signed BEFORE it is packaged, so this step would split the build above
+      # into `wails build` → signtool on build/bin/ghostman.exe → makensis (the installer itself
+      # is signed by project.nsi's !finalize / !uninstfinalize lines). Never sign after the
+      # smoke check: the published exe and the one in the installer must stay byte-identical.
       - name: Smoke check (--version)
         shell: bash
         run: |
@@ -127,11 +159,15 @@ jobs:
           test "$got" = "$VERSION" || { echo "::error::the binary says '$got', expected '$VERSION'"; exit 1; }
       - name: Stage the asset
         shell: bash
-        run: mkdir -p dist && cp "${{ matrix.built }}" "dist/${{ matrix.asset }}"
+        run: |
+          mkdir -p dist && cp "${{ matrix.built }}" "dist/${{ matrix.asset }}"
+          inst="build/bin/Ghostman-Setup-${VERSION}.exe"
+          if [ -f "$inst" ]; then cp "$inst" dist/; fi
+          ls -l dist
       - uses: actions/upload-artifact@v7
         with:
           name: ghostman-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/${{ matrix.asset }}
+          path: dist/
           if-no-files-found: error
           retention-days: 14
 
@@ -193,12 +229,16 @@ jobs:
       # A public copy of the update server's release (the server stays the source of
       # truth): its verified bytes, SHA256SUMS and notes. Add-only like the server —
       # files already attached are left alone; only SHA256SUMS is refreshed.
+      # Plus the Windows installer (GitHub only): attached with its .sig when it wraps the
+      # published exe; its size and SHA-256 go into the job summary and SHA256SUMS.
       - name: GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           GHOSTMAN_UPDATE_URL: ${{ vars.UPDATE_URL }}
+          # Signs the installer only (cmd/release installer); never written to a file or echoed.
+          GHOSTMAN_SIGNING_KEY: ${{ secrets.GHOSTMAN_SIGNING_KEY }}
         run: |
           out="$RUNNER_TEMP/gh-release"
           go run ./cmd/release mirror --version "$VERSION" --out "$out"
@@ -210,8 +250,16 @@ jobs:
               --notes-file "$out/notes.md" --latest="$(cat "$out/latest")"
           fi
           have="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+          inst="Ghostman-Setup-$VERSION.exe"
+          if grep -qxF "$inst" <<< "$have"; then
+            gh release download "$tag" -p "$inst" -D "$RUNNER_TEMP/attached" --clobber
+            go run ./cmd/release installer --version "$VERSION" --attached "$RUNNER_TEMP/attached/$inst" --out "$out" --summary "$GITHUB_STEP_SUMMARY"
+          else
+            go run ./cmd/release installer --version "$VERSION" --assets-dir dist --out "$out" --summary "$GITHUB_STEP_SUMMARY"
+          fi
           added=()
-          for f in "$out"/ghostman-*; do
+          for f in "$out"/ghostman-* "$out"/Ghostman-Setup-*; do
+            [ -e "$f" ] || continue
             n="$(basename "$f")"
             if grep -qxF "$n" <<< "$have"; then
               echo "$n: already attached — left untouched"
