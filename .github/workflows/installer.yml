@@ -124,7 +124,10 @@ jobs:
           Stop-Process -Id $p.Id -Force; $p.WaitForExit()
           # The previous version the updater keeps (.old) counts as running too.
           Copy-Item "$env:WINDIR\System32\PING.EXE" "$exe.old" -Force
-          $p = Start-Process -FilePath "$exe.old" -ArgumentList '-n','120','127.0.0.1' -PassThru -WindowStyle Hidden
+          # Not via Start-Process: it goes through the shell, which has no handler for ".old".
+          $psi = [System.Diagnostics.ProcessStartInfo]::new("$exe.old", '-n 120 127.0.0.1')
+          $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+          $p = [System.Diagnostics.Process]::Start($psi)
           Start-Sleep 1
           Check ((Run $setup '/S') -ne 0) 'a running Ghostman.exe.old (after an in-app update) blocks too'
           Stop-Process -Id $p.Id -Force; $p.WaitForExit()
