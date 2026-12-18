@@ -8,6 +8,8 @@ both are missing or empty.
 
 ## Unreleased
 
+## 1.0.4 — 2026-12-18
+
 - Windows installer: a setup wizard with Start menu and desktop shortcuts and an uninstaller. Updates keep working as before.
 - Settings → About shows whether this copy is installed or portable (Windows).
 - Responses: **Decode \u** next to Wrap shows `\u0422\u0435…`-style escapes in JSON as the real characters ("Те…") in the Pretty view. On by default; Raw still shows the body exactly as received.
